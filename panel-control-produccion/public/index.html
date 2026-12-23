@@ -3,209 +3,749 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Panel de Control de Producción</title>
+  <title>SGP &amp; RRHH — Gestión de Personal, Pre-Liquidación y Producción</title>
   <link rel="stylesheet" href="styles.css">
   <script src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
-  <div class="app-layout">
-    <!-- Topbar -->
-    <header class="topbar">
-      <div class="topbar-brand">
-        <span class="brand-badge">SGP</span>
-        <div>
-          <h1 class="brand-title">Panel de Control de Producción</h1>
-          <p class="brand-subtitle">Consolidación, validación operativa y auditoría de calidad</p>
+  <div class="shell">
+    <!-- Barra Lateral Ejecutiva -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">SGP</div>
+        <div class="brand-copy">
+          <div class="brand-name">Operaciones &amp; RRHH</div>
+          <div class="brand-sub">Administración de Personal</div>
         </div>
       </div>
-      <div class="topbar-status">
-        <span class="status-indicator"></span>
-        <span class="status-text">SQLite / Conexión Activa</span>
-      </div>
-    </header>
 
-    <main class="main-content">
-      <!-- Ingesta & Filtros Bar -->
-      <section class="control-panel">
-        <div class="card upload-card">
-          <div class="card-header">
-            <h2 class="card-title">Carga de Planilla Operativa</h2>
-            <span class="card-hint">Formatos aceptados: .xlsx, .xls</span>
+      <nav class="sidebar-nav">
+        <div class="nav-group-label">Gestión RRHH</div>
+        <button class="nav-item active" data-view="resumen">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+          <span>Tablero Ejecutivo</span>
+        </button>
+        <button class="nav-item" data-view="importador">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Importador Excel</span>
+          <span class="nav-pill">Smart</span>
+        </button>
+        <button class="nav-item" data-view="personal">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Legajos y Personal</span>
+        </button>
+        <button class="nav-item" data-view="asistencia">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Turnos y Médico / ART</span>
+        </button>
+        <button class="nav-item" data-view="liquidacion">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <span>Pre-Liquidación e Ítems</span>
+        </button>
+
+        <div class="nav-group-label">Planta</div>
+        <button class="nav-item" data-view="produccion">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Control de Producción</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="db-pill"><span class="dot-ok"></span> SQLite WAL Activo</div>
+        <div class="sidebar-note">Node.js · SheetJS · ExcelJS</div>
+      </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn-menu" id="btn-toggle-sidebar" title="Menú">☰</button>
+          <div>
+            <h1 class="page-title" id="topbar-title">Tablero Ejecutivo de RRHH y Operaciones</h1>
+            <p class="page-sub" id="topbar-sub">Resumen consolidado de dotación, asistencia, control médico y masa salarial</p>
           </div>
-          <form id="upload-form" class="upload-form">
-            <div class="file-dropzone" id="dropzone">
-              <input type="file" id="file-input" name="archivo" accept=".xlsx, .xls" class="file-input">
-              <div class="dropzone-content">
-                <svg class="icon-upload" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="17 8 12 3 7 8"></polyline>
-                  <line x1="12" y1="3" x2="12" y2="15"></line>
-                </svg>
-                <div class="dropzone-text">
-                  <span class="dropzone-prompt" id="dropzone-label">Seleccionar archivo Excel o arrastrar aquí</span>
-                  <span class="dropzone-sub">Columnas: fecha, turno, linea, producto, cantidad_producida, cantidad_defectuosa, operario</span>
+        </div>
+        <div class="topbar-right">
+          <div class="period-box">
+            <label for="global-periodo">Período</label>
+            <input type="month" id="global-periodo" class="input-compact">
+          </div>
+          <div class="period-box">
+            <label for="global-sector">Sector</label>
+            <select id="global-sector" class="input-compact">
+              <option value="">Todos los sectores</option>
+            </select>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-top-import">Importar Excel</button>
+        </div>
+      </header>
+
+      <div id="toast-area" class="toast-area"></div>
+
+      <main class="content">
+        <!-- ==================== 1. TABLERO EJECUTIVO ==================== -->
+        <section id="view-resumen" class="view active">
+          <div class="kpi-grid kpi-grid-5">
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Dotación Activa</span><span class="badge badge-neutral" id="exec-dotacion-total">0 legajos</span></div>
+              <div class="kpi-value" id="exec-activos">0</div>
+              <div class="kpi-sub" id="exec-estados-sub">Lic. Médica: 0 · ART: 0 · Vac: 0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Ausentismo del Período</span><span class="badge badge-amber" id="exec-ausentismo-tag">Control</span></div>
+              <div class="kpi-value" id="exec-ausentismo">0.00%</div>
+              <div class="kpi-sub" id="exec-med-alert">Certificados pendientes: 0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Horas Extra Totales</span><span class="badge badge-neutral">50% + 100%</span></div>
+              <div class="kpi-value" id="exec-he">0 hs</div>
+              <div class="kpi-sub">Recargos liquidables del período</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Neto Nómina Estimado</span><span class="badge badge-slate">Pre-Liq</span></div>
+              <div class="kpi-value kpi-value-sm" id="exec-neto">$ 0</div>
+              <div class="kpi-sub" id="exec-costo-empresa">Costo empresa: $ 0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Producción / Scrap</span><span class="badge badge-neutral">Planta</span></div>
+              <div class="kpi-value kpi-value-sm" id="exec-prod-total">0 u</div>
+              <div class="kpi-sub" id="exec-prod-scrap">Descarte acumulado: 0.00%</div>
+            </div>
+          </div>
+
+          <div class="grid-2-1">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Costo Laboral y Horas Extra por Sector</h2>
+                  <span class="card-hint">Distribución del neto a pagar y sobrecarga operativa</span>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-exec-export-liq">Exportar Pre-Liquidación (.xlsx)</button>
+              </div>
+              <div class="chart-box"><canvas id="chart-rrhh-sectores"></canvas></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Distribución de Jornadas</h2>
+                  <span class="card-hint">Presentes, licencias médicas, ART y ausencias</span>
+                </div>
+              </div>
+              <div class="chart-box"><canvas id="chart-rrhh-estados"></canvas></div>
+            </div>
+          </div>
+
+          <div class="grid-1-1">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Alertas Operativas y de RRHH</h2>
+                  <span class="card-hint">Certificados faltantes, casos ART, ausentismo y exceso de horas extra</span>
+                </div>
+              </div>
+              <div id="exec-alertas-list" class="alerts-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Consolidado por Sector</h2>
+                  <span class="card-hint">Dotación, horas y costo proyectado del período</span>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Sector</th>
+                      <th class="num">Dot.</th>
+                      <th class="num">Hs Norm.</th>
+                      <th class="num">HE Tot.</th>
+                      <th class="num">Aus. Inj.</th>
+                      <th class="num">Neto Estimado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="exec-sectores-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 2. IMPORTADOR INTELIGENTE DE PLANILLAS ==================== -->
+        <section id="view-importador" class="view">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Ingesta Inteligente de Planillas Desordenadas (Excel / CSV)</h2>
+                <span class="card-hint">Detecta encabezados desplazados, celdas combinadas, fechas mixtas, comas decimales, abreviaturas médicas y libros multi-hoja</span>
+              </div>
+            </div>
+
+            <div class="importer-entry-grid">
+              <div class="dropzone" id="smart-dropzone">
+                <input type="file" id="smart-file-input" accept=".xlsx,.xls,.csv" class="file-input">
+                <div class="dropzone-inner">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <div>
+                    <div class="dropzone-title" id="smart-dropzone-label">Arrastrá cualquier planilla Excel (.xlsx, .xls, .csv) o hacé clic para elegir</div>
+                    <div class="dropzone-sub">No requiere un formato rígido: el sistema detecta la fila de títulos y te permite mapear columnas y corregir errores antes de guardar.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sample-panel">
+                <div class="sample-title">Probar ahora con planillas reales de ejemplo</div>
+                <div class="sample-row">
+                  <button class="btn btn-dark btn-sm" data-load-sample="rrhh_desordenado">Cargar Excel RRHH Desordenado (Multi-Hoja)</button>
+                  <a class="btn btn-outline btn-sm" href="/api/import/sample-file/rrhh_desordenado">Descargar</a>
+                </div>
+                <div class="sample-row">
+                  <button class="btn btn-secondary btn-sm" data-load-sample="rrhh_personal">Cargar Padrón de Personal (.xlsx)</button>
+                  <a class="btn btn-outline btn-sm" href="/api/import/sample-file/rrhh_personal">Descargar</a>
+                </div>
+                <div class="sample-row">
+                  <button class="btn btn-secondary btn-sm" data-load-sample="produccion_errores">Cargar Producción con Errores (.xlsx)</button>
+                  <a class="btn btn-outline btn-sm" href="/api/import/sample-file/produccion_errores">Descargar</a>
                 </div>
               </div>
             </div>
-            <button type="submit" id="btn-upload" class="btn btn-primary" disabled>
-              Procesar Planilla
-            </button>
-          </form>
-        </div>
-
-        <div class="card filter-card">
-          <div class="card-header">
-            <h2 class="card-title">Filtros y Reportes</h2>
-            <button id="btn-exportar" class="btn btn-secondary btn-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              Exportar Excel (.xlsx)
-            </button>
           </div>
-          <form id="filter-form" class="filter-form">
-            <div class="filter-group">
-              <label for="filtro-desde" class="form-label">Desde</label>
-              <input type="date" id="filtro-desde" class="form-control">
+
+          <!-- Asistente interactivo de 3 pasos (se muestra tras analizar archivo) -->
+          <div id="smart-wizard" class="hidden">
+            <!-- Paso 1: Configuración de estructura -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Paso 1 · Estructura del Libro y Limpieza Automática</h2>
+                  <span class="card-hint" id="smart-file-meta">Archivo analizado</span>
+                </div>
+                <div class="inline-actions">
+                  <select id="smart-profile-select" class="input-compact">
+                    <option value="">Aplicar perfil guardado...</option>
+                  </select>
+                  <button class="btn btn-outline btn-sm" id="btn-smart-reanalyze">Reanalizar</button>
+                </div>
+              </div>
+
+              <div class="form-grid-4">
+                <div class="field">
+                  <label>Módulo de destino</label>
+                  <select id="smart-destino" class="form-control">
+                    <option value="RRHH_ASISTENCIA">Asistencia, Turnos y Novedades</option>
+                    <option value="RRHH_PERSONAL">Padrón de Personal y Legajos</option>
+                    <option value="RRHH_NOVEDADES">Novedades de Pago / Ítems</option>
+                    <option value="PRODUCCION">Control de Producción</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Hoja principal</label>
+                  <select id="smart-sheet" class="form-control"></select>
+                </div>
+                <div class="field">
+                  <label>Fila de encabezados (clic en vista previa o editar)</label>
+                  <input type="number" id="smart-header-row" class="form-control" min="1" max="30" value="1">
+                </div>
+                <div class="field">
+                  <label>Política ante duplicados</label>
+                  <select id="smart-dup-policy" class="form-control">
+                    <option value="overwrite">Actualizar / Sobrescribir existente</option>
+                    <option value="skip">Omitir duplicados</option>
+                    <option value="error">Rechazar como error</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="checks-bar">
+                <label class="check-item"><input type="checkbox" id="smart-consolidate-all"> Consolidar todas las hojas compatibles del libro</label>
+                <label class="check-item"><input type="checkbox" id="smart-fill-down" checked> Completar hacia abajo (Fill-down) fechas/sectores en filas agrupadas</label>
+                <label class="check-item"><input type="checkbox" id="smart-auto-create" checked> Dar de alta automáticamente legajos nuevos no presentes en padrón</label>
+              </div>
+
+              <details class="raw-preview-details">
+                <summary>Ver primeras filas crudas del archivo (hacé clic en cualquier fila para definirla como encabezado)</summary>
+                <div class="table-wrap mt-2">
+                  <table class="data-table compact-table" id="smart-raw-table"></table>
+                </div>
+              </details>
             </div>
-            <div class="filter-group">
-              <label for="filtro-hasta" class="form-label">Hasta</label>
-              <input type="date" id="filtro-hasta" class="form-control">
+
+            <!-- Paso 2: Mapeo visual de columnas -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Paso 2 · Mapeo Personalizable de Columnas</h2>
+                  <span class="card-hint">Asociá los títulos originales del Excel con los campos del sistema. Los cambios revalidan al instante.</span>
+                </div>
+              </div>
+              <div id="smart-mapping-grid" class="mapping-grid"></div>
             </div>
-            <div class="filter-group">
-              <label for="filtro-linea" class="form-label">Línea</label>
-              <select id="filtro-linea" class="form-control">
-                <option value="">Todas las líneas</option>
-              </select>
-            </div>
-            <div class="filter-actions">
-              <button type="submit" class="btn btn-dark">Aplicar</button>
-              <button type="button" id="btn-reset-filters" class="btn btn-outline">Limpiar</button>
-            </div>
-          </form>
-        </div>
-      </section>
 
-      <!-- Panel de Notificaciones y Errores de Validación -->
-      <section id="validation-report" class="validation-report hidden">
-        <div class="alert-box" id="alert-container">
-          <!-- Dinámico -->
-        </div>
-      </section>
+            <!-- Paso 3: Auditoría previa, corrección inline y confirmación -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Paso 3 · Auditoría Previa y Confirmación Atómica</h2>
+                  <span class="card-hint" id="smart-summary-line">Resumen del análisis</span>
+                </div>
+                <div class="summary-pills" id="smart-summary-pills"></div>
+              </div>
 
-      <!-- 4 KPIs Métricas Principales -->
-      <section class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-meta">
-            <span class="kpi-label">Total Producido</span>
-            <span class="kpi-tag tag-neutral">Volumen</span>
-          </div>
-          <div class="kpi-value" id="kpi-total-producido">0</div>
-          <div class="kpi-footer">
-            <span class="kpi-subtext" id="kpi-total-registros">0 lotes registrados</span>
-          </div>
-        </div>
+              <div class="subtabs">
+                <button class="subtab active" data-smart-tab="errors">Errores y Corrección Inline (<span id="cnt-err">0</span>)</button>
+                <button class="subtab" data-smart-tab="warnings">Advertencias (<span id="cnt-warn">0</span>)</button>
+                <button class="subtab" data-smart-tab="valid">Registros Limpios Listos (<span id="cnt-ok">0</span>)</button>
+              </div>
 
-        <div class="kpi-card">
-          <div class="kpi-meta">
-            <span class="kpi-label">Tasa de Descarte</span>
-            <span class="kpi-tag tag-defect" id="kpi-scrap-badge">% Scrap</span>
-          </div>
-          <div class="kpi-value" id="kpi-pct-defectuoso">0.00%</div>
-          <div class="kpi-footer">
-            <span class="kpi-subtext" id="kpi-total-defectuoso">0 unidades defectuosas</span>
-          </div>
-        </div>
+              <div id="smart-tab-errors" class="smart-tab-pane"></div>
+              <div id="smart-tab-warnings" class="smart-tab-pane hidden"></div>
+              <div id="smart-tab-valid" class="smart-tab-pane hidden"></div>
 
-        <div class="kpi-card">
-          <div class="kpi-meta">
-            <span class="kpi-label">Distribución por Turno</span>
-            <span class="kpi-tag tag-neutral">Turnos</span>
-          </div>
-          <div class="kpi-breakdown" id="kpi-turnos-list">
-            <span class="text-muted">Sin datos</span>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-meta">
-            <span class="kpi-label">Top 3 Productos</span>
-            <span class="kpi-tag tag-neutral">Líderes</span>
-          </div>
-          <div class="kpi-breakdown" id="kpi-productos-list">
-            <span class="text-muted">Sin datos</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Gráficos -->
-      <section class="charts-grid">
-        <div class="card chart-card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Evolución Diaria de Producción y Defectos</h2>
-              <span class="card-hint">Volumen total producido vs. descartes detectados</span>
-            </div>
-          </div>
-          <div class="chart-wrapper">
-            <canvas id="chart-evolucion"></canvas>
-          </div>
-        </div>
-
-        <div class="card chart-card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Participación de Volumen por Turno</h2>
-              <span class="card-hint">Distribución porcentual de unidades producidas</span>
+              <div class="commit-bar">
+                <div class="commit-profile">
+                  <input type="text" id="smart-save-profile" class="form-control" placeholder="Opcional: guardar este mapeo como plantilla (ej. Parte Planta Sur)">
+                </div>
+                <div class="inline-actions">
+                  <button class="btn btn-outline" id="btn-smart-cancel">Descartar</button>
+                  <button class="btn btn-primary" id="btn-smart-commit">Confirmar e Importar Registros Válidos</button>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="chart-wrapper chart-wrapper-compact">
-            <canvas id="chart-turnos"></canvas>
-          </div>
-        </div>
-      </section>
 
-      <!-- Detalle Operativo -->
-      <section class="card table-card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Registro Detallado de Operaciones</h2>
-            <span class="card-hint" id="table-hint">Mostrando últimas transacciones</span>
+          <!-- Historial de importaciones -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Historial de Importaciones y Auditoría de Lotes</h2>
+                <span class="card-hint">Trazabilidad de planillas procesadas por el área</span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Fecha / Hora</th>
+                    <th>Archivo</th>
+                    <th>Destino</th>
+                    <th>Hojas</th>
+                    <th class="num">Encab.</th>
+                    <th class="num">Insert.</th>
+                    <th class="num">Actualiz.</th>
+                    <th class="num">Rechaz.</th>
+                  </tr>
+                </thead>
+                <tbody id="import-history-body"></tbody>
+              </table>
+            </div>
           </div>
-        </div>
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Turno</th>
-                <th>Línea</th>
-                <th>Producto</th>
-                <th class="text-right">Producido</th>
-                <th class="text-right">Defectuoso</th>
-                <th class="text-right">% Defecto</th>
-                <th>Operario</th>
-              </tr>
-            </thead>
-            <tbody id="table-body">
-              <tr>
-                <td colspan="8" class="text-center py-4 text-muted">Cargando registros...</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
+        </section>
 
-    <footer class="footer">
-      <span>Panel de Control de Producción • Arquitectura Node.js + SQLite + SheetJS</span>
-      <span class="text-muted">Desarrollo Senior para Operaciones Industriales</span>
-    </footer>
+        <!-- ==================== 3. LEGAJOS Y PERSONAL ==================== -->
+        <section id="view-personal" class="view">
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-filters">
+                <input type="text" id="emp-search" class="form-control" placeholder="Buscar legajo, nombre, CUIL o puesto...">
+                <select id="emp-filter-sector" class="form-control"><option value="">Todos los sectores</option></select>
+                <select id="emp-filter-estado" class="form-control">
+                  <option value="">Todos los estados</option>
+                  <option value="ACTIVO">Activo</option>
+                  <option value="LICENCIA_MEDICA">Licencia Médica</option>
+                  <option value="ART">ART</option>
+                  <option value="VACACIONES">Vacaciones</option>
+                  <option value="SUSPENDIDO">Suspendido</option>
+                  <option value="BAJA">Baja</option>
+                </select>
+                <select id="emp-filter-modalidad" class="form-control">
+                  <option value="">Modalidad (Todas)</option>
+                  <option value="HORA">Jornalizado (Hora)</option>
+                  <option value="MENSUAL">Mensualizado</option>
+                </select>
+              </div>
+              <div class="inline-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-export-personal">Exportar Padrón (.xlsx)</button>
+                <button class="btn btn-primary btn-sm" id="btn-new-empleado">+ Nuevo Legajo</button>
+              </div>
+            </div>
+
+            <div class="table-wrap mt-3">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Legajo</th>
+                    <th>Apellido y Nombre / CUIL</th>
+                    <th>Sector / Puesto</th>
+                    <th>Convenio / Cat.</th>
+                    <th>Turno</th>
+                    <th class="num">Modalidad y Base</th>
+                    <th>Estado</th>
+                    <th class="num">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="empleados-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 4. TURNOS, ASISTENCIA Y CONTROL MÉDICO / ART ==================== -->
+        <section id="view-asistencia" class="view">
+          <div class="subtabs main-subtabs">
+            <button class="subtab active" data-asis-tab="parte">Parte Diario de Asistencia y Turnos</button>
+            <button class="subtab" data-asis-tab="medicas">Control Médico, ART y Licencias</button>
+          </div>
+
+          <!-- Sub-vista Parte Diario -->
+          <div id="asis-pane-parte" class="card">
+            <div class="toolbar">
+              <div class="toolbar-filters">
+                <input type="text" id="asis-search" class="form-control" placeholder="Legajo, nombre u obs...">
+                <select id="asis-filter-turno" class="form-control">
+                  <option value="">Todos los turnos</option>
+                  <option value="Mañana">Mañana</option>
+                  <option value="Tarde">Tarde</option>
+                  <option value="Noche">Noche</option>
+                  <option value="Rotativo">Rotativo</option>
+                  <option value="Franco">Franco</option>
+                </select>
+                <select id="asis-filter-estado" class="form-control">
+                  <option value="">Todos los estados</option>
+                  <option value="PRESENTE">Presente</option>
+                  <option value="AUSENTE_INJUSTIFICADO">Ausente Injustificado</option>
+                  <option value="AUSENTE_JUSTIFICADO">Ausente Justificado</option>
+                  <option value="LICENCIA_MEDICA">Licencia Médica</option>
+                  <option value="ART">ART</option>
+                  <option value="VACACIONES">Vacaciones</option>
+                  <option value="FERIADO_TRABAJADO">Feriado Trabajado</option>
+                  <option value="FRANCO">Franco</option>
+                  <option value="SUSPENSION">Suspensión</option>
+                </select>
+              </div>
+              <div class="inline-actions">
+                <button class="btn btn-primary btn-sm" id="btn-new-asistencia">+ Cargar Jornada Manual</button>
+              </div>
+            </div>
+
+            <div class="table-wrap mt-3">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Legajo / Empleado</th>
+                    <th>Sector</th>
+                    <th>Turno</th>
+                    <th>Estado</th>
+                    <th>Fichada</th>
+                    <th class="num">Hs Norm</th>
+                    <th class="num">HE 50%</th>
+                    <th class="num">HE 100%</th>
+                    <th class="num">Noc.</th>
+                    <th class="num">Tard.</th>
+                    <th>Observaciones</th>
+                    <th class="num">Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="asistencia-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sub-vista Control Médico / ART -->
+          <div id="asis-pane-medicas" class="card hidden">
+            <div class="toolbar">
+              <div class="toolbar-filters">
+                <select id="med-filter-estado" class="form-control">
+                  <option value="">Todos los estados</option>
+                  <option value="PENDIENTE_CERTIFICADO">Pendiente Certificado</option>
+                  <option value="VIGENTE">Vigente</option>
+                  <option value="FINALIZADA">Finalizada</option>
+                </select>
+                <select id="med-filter-tipo" class="form-control">
+                  <option value="">Todos los tipos</option>
+                  <option value="ENFERMEDAD_INCULPABLE">Enfermedad Inculpable</option>
+                  <option value="ART_ACCIDENTE">ART Accidente</option>
+                  <option value="ART_IN_ITINERE">ART In Itinere</option>
+                  <option value="VACACIONES">Vacaciones</option>
+                  <option value="LICENCIA_ESPECIAL">Licencia Especial</option>
+                </select>
+              </div>
+              <div class="inline-actions">
+                <button class="btn btn-primary btn-sm" id="btn-new-medica">+ Registrar Parte Médico / ART / Licencia</button>
+              </div>
+            </div>
+
+            <div class="table-wrap mt-3">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Legajo / Empleado</th>
+                    <th>Tipo</th>
+                    <th>Desde / Hasta (Días)</th>
+                    <th>Entidad / Siniestro</th>
+                    <th>Certificado</th>
+                    <th>Apto Reintegro</th>
+                    <th>Estado</th>
+                    <th class="num">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="medicas-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 5. PRE-LIQUIDACIÓN, PAGOS E ÍTEMS ==================== -->
+        <section id="view-liquidacion" class="view">
+          <div class="subtabs main-subtabs">
+            <button class="subtab active" data-liq-tab="nomina">Pre-Liquidación del Período</button>
+            <button class="subtab" data-liq-tab="conceptos">Catálogo de Ítems / Conceptos</button>
+            <button class="subtab" data-liq-tab="reglas">Reglas de Cálculo y Novedades Puntuales</button>
+          </div>
+
+          <!-- Sub-vista Nómina -->
+          <div id="liq-pane-nomina">
+            <div class="kpi-grid kpi-grid-4 mb-3">
+              <div class="kpi-card">
+                <div class="kpi-meta"><span class="kpi-label">Bruto Remunerativo</span><span class="badge badge-neutral">Haberes</span></div>
+                <div class="kpi-value kpi-value-sm" id="liq-kpi-bruto">$ 0</div>
+                <div class="kpi-sub" id="liq-kpi-horas">0 hs norm · 0 hs extra</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-meta"><span class="kpi-label">No Remunerativo</span><span class="badge badge-neutral">Viáticos / Zona</span></div>
+                <div class="kpi-value kpi-value-sm" id="liq-kpi-norem">$ 0</div>
+                <div class="kpi-sub">Conceptos exentos de aportes</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-meta"><span class="kpi-label">Deducciones / Retenciones</span><span class="badge badge-amber">Leyes + Adelantos</span></div>
+                <div class="kpi-value kpi-value-sm" id="liq-kpi-ded">$ 0</div>
+                <div class="kpi-sub" id="liq-kpi-pres">Presentismo: 0 sí / 0 no</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-meta"><span class="kpi-label">Neto Total a Pagar</span><span class="badge badge-slate">Tesorería</span></div>
+                <div class="kpi-value kpi-value-sm" id="liq-kpi-neto">$ 0</div>
+                <div class="kpi-sub" id="liq-kpi-costo">Costo patronal total: $ 0</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Detalle de Pre-Liquidación por Legajo</h2>
+                  <span class="card-hint">Cálculo automático según asistencia, modalidad, antigüedad, presentismo, ítems custom y retenciones</span>
+                </div>
+                <div class="inline-actions">
+                  <button class="btn btn-secondary btn-sm" id="btn-new-nov-pago">+ Cargar Bono / Adelanto / Ítem</button>
+                  <button class="btn btn-primary btn-sm" id="btn-export-liq">Exportar Excel 5 Hojas (.xlsx)</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Legajo / Empleado</th>
+                      <th>Sector / Mod.</th>
+                      <th class="num">Días (T/L/A)</th>
+                      <th class="num">Hs (N / 50 / 100)</th>
+                      <th>Presentismo</th>
+                      <th class="num">Bruto Rem.</th>
+                      <th class="num">No Rem.</th>
+                      <th class="num">Deducc.</th>
+                      <th class="num">Neto a Pagar</th>
+                      <th class="num">Recibo</th>
+                    </tr>
+                  </thead>
+                  <tbody id="liquidacion-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-vista Catálogo de Conceptos -->
+          <div id="liq-pane-conceptos" class="card hidden">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Catálogo de Ítems y Conceptos de Liquidación</h2>
+                <span class="card-hint">Activá, modificá o creá nuevos rubros (premios, adicionales de zona, descuentos, viáticos) y la nómina se recalcula en vivo</span>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btn-new-concepto">+ Nuevo Concepto / Ítem</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Código</th>
+                    <th>Concepto</th>
+                    <th>Tipo</th>
+                    <th>Forma de Cálculo</th>
+                    <th class="num">Valor / %</th>
+                    <th>Condición</th>
+                    <th>Estado</th>
+                    <th class="num">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="conceptos-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sub-vista Reglas y Novedades Puntuales -->
+          <div id="liq-pane-reglas" class="hidden">
+            <div class="grid-1-1">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title">Parámetros y Reglas de Negocio RRHH</h2>
+                    <span class="card-hint">Configuración de jornadas, recargos LCT, presentismo y alertas</span>
+                  </div>
+                </div>
+                <form id="reglas-form" class="form-grid-2">
+                  <div class="field"><label>Jornada estándar diaria (hs)</label><input type="number" step="0.5" name="jornada_diaria_hs" class="form-control"></div>
+                  <div class="field"><label>Base horaria mensual (hs)</label><input type="number" step="1" name="horas_mensual_base" class="form-control"></div>
+                  <div class="field"><label>Tope máximo horas por día</label><input type="number" step="0.5" name="tope_diario_hs" class="form-control"></div>
+                  <div class="field"><label>Alerta horas extra mensuales</label><input type="number" step="1" name="alerta_he_mensual_hs" class="form-control"></div>
+                  <div class="field"><label>Multiplicador HE 50%</label><input type="number" step="0.05" name="multiplicador_he_50" class="form-control"></div>
+                  <div class="field"><label>Multiplicador HE 100%</label><input type="number" step="0.05" name="multiplicador_he_100" class="form-control"></div>
+                  <div class="field"><label>Recargo nocturno (%)</label><input type="number" step="0.01" name="recargo_nocturno_pct" class="form-control"></div>
+                  <div class="field"><label>Adicional Presentismo (%)</label><input type="number" step="0.01" name="presentismo_pct" class="form-control"></div>
+                  <div class="field"><label>Máx. ausencias injust. (pierde pres.)</label><input type="number" step="1" name="max_injustificadas_presentismo" class="form-control"></div>
+                  <div class="field"><label>Tolerancia tardanza diaria (min)</label><input type="number" step="1" name="tolerancia_tardanza_min" class="form-control"></div>
+                  <div class="field"><label>Antigüedad (% por año)</label><input type="number" step="0.1" name="antiguedad_pct_anio" class="form-control"></div>
+                  <div class="field"><label>Contribuciones patronales (%)</label><input type="number" step="0.5" name="contribuciones_patronales_pct" class="form-control"></div>
+                  <div class="field full-span">
+                    <button type="submit" class="btn btn-primary">Guardar Reglas y Recalcular Nómina</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title">Novedades Puntuales Cargadas en el Período</h2>
+                    <span class="card-hint">Adelantos, premios, adicionales y descuentos manuales por legajo</span>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" id="btn-new-nov-pago-2">+ Nueva Novedad</button>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Legajo / Empleado</th>
+                        <th>Concepto</th>
+                        <th class="num">Importe</th>
+                        <th>Observaciones</th>
+                        <th class="num">Quitar</th>
+                      </tr>
+                    </thead>
+                    <tbody id="nov-pago-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 6. CONTROL DE PRODUCCIÓN ==================== -->
+        <section id="view-produccion" class="view">
+          <div class="grid-1-1">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Carga Rápida de Planilla de Producción</h2>
+                <span class="card-hint">.xlsx, .xls · También compatible con el Importador Inteligente</span>
+              </div>
+              <form id="prod-upload-form" class="inline-upload">
+                <input type="file" id="prod-file-input" accept=".xlsx,.xls,.csv" class="form-control">
+                <button type="submit" id="btn-prod-upload" class="btn btn-primary btn-sm">Procesar</button>
+              </form>
+              <div id="prod-upload-result" class="mt-2 hidden"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Filtros y Reporte de Planta</h2>
+                <button id="btn-prod-export" class="btn btn-secondary btn-sm">Exportar Producción (.xlsx)</button>
+              </div>
+              <form id="prod-filter-form" class="form-grid-4">
+                <div class="field"><label>Desde</label><input type="date" id="prod-desde" class="form-control"></div>
+                <div class="field"><label>Hasta</label><input type="date" id="prod-hasta" class="form-control"></div>
+                <div class="field"><label>Línea</label><select id="prod-linea" class="form-control"><option value="">Todas</option></select></div>
+                <div class="field field-end">
+                  <button type="submit" class="btn btn-dark btn-sm">Aplicar</button>
+                  <button type="button" id="btn-prod-reset" class="btn btn-outline btn-sm">Limpiar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="kpi-grid kpi-grid-4">
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Total Producido</span><span class="badge badge-neutral">Volumen</span></div>
+              <div class="kpi-value" id="kpi-total-producido">0</div>
+              <div class="kpi-sub" id="kpi-total-registros">0 lotes registrados</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Tasa de Descarte</span><span class="badge badge-danger" id="kpi-scrap-badge">% Scrap</span></div>
+              <div class="kpi-value" id="kpi-pct-defectuoso">0.00%</div>
+              <div class="kpi-sub" id="kpi-total-defectuoso">0 unidades defectuosas</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Distribución por Turno</span><span class="badge badge-neutral">Turnos</span></div>
+              <div class="kpi-breakdown" id="kpi-turnos-list"></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-meta"><span class="kpi-label">Top 3 Productos</span><span class="badge badge-neutral">Líderes</span></div>
+              <div class="kpi-breakdown" id="kpi-productos-list"></div>
+            </div>
+          </div>
+
+          <div class="grid-2-1">
+            <div class="card">
+              <div class="card-header"><h2 class="card-title">Evolución Diaria de Producción y Defectos</h2></div>
+              <div class="chart-box"><canvas id="chart-evolucion"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h2 class="card-title">Participación por Turno</h2></div>
+              <div class="chart-box"><canvas id="chart-turnos"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Registro Detallado de Operaciones</h2>
+              <span class="card-hint" id="prod-table-hint">Últimos registros</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th><th>Turno</th><th>Línea</th><th>Producto</th>
+                    <th class="num">Producido</th><th class="num">Defectuoso</th><th class="num">% Defecto</th><th>Operario</th>
+                  </tr>
+                </thead>
+                <tbody id="prod-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
   </div>
 
-  <script src="dashboard.js"></script>
+  <!-- ==================== MODAL GENÉRICO REUTILIZABLE ==================== -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-dialog" id="modal-dialog">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-title">Detalle</h3>
+        <button class="modal-close" id="modal-close">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="importer.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
-

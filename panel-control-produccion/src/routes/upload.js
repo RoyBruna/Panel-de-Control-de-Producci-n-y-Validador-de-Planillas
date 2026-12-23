@@ -1,13 +1,12 @@
 const express = require('express');
 const multer = require('multer');
-const { parseBuffer } = require('../services/excelParser');
-const { insertBatch } = require('../db');
+const { analyzeWorkbook } = require('../services/smartExcelEngine');
+const { insertBatch, logImportacion } = require('../db');
 
 const router = express.Router();
-const storage = multer.memoryStorage();
 const upload = multer({
-  storage,
-  limits: { fileSize: 10 * 1024 * 1024 } // 10MB
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }
 });
 
 router.post('/', upload.single('archivo'), (req, res) => {
@@ -16,21 +15,37 @@ router.post('/', upload.single('archivo'), (req, res) => {
       return res.status(400).json({ error: 'No se envió ningún archivo de planilla Excel.' });
     }
 
-    const { totalFilas, validas, rechazadas, validRows, invalidRows } = parseBuffer(req.file.buffer);
+    const analysis = analyzeWorkbook(req.file.buffer, { destino: 'PRODUCCION', fillDown: true });
 
     let insertados = 0;
-    if (validRows.length > 0) {
-      insertados = insertBatch(validRows);
+    if (analysis.validRows.length > 0) {
+      insertados = insertBatch(analysis.validRows);
     }
+
+    logImportacion({
+      archivo: req.file.originalname,
+      destino: 'PRODUCCION',
+      hojas_procesadas: analysis.summary.hojasProcesadas.join(', '),
+      fila_encabezado: analysis.headerRow,
+      total_filas: analysis.summary.totalFilas,
+      insertadas: insertados,
+      actualizadas: 0,
+      rechazadas: analysis.summary.rechazadas,
+      advertencias: analysis.summary.advertencias
+    });
 
     return res.json({
       success: true,
       resumen: {
-        totalFilas,
+        totalFilas: analysis.summary.totalFilas,
         procesadas: insertados,
-        rechazadas
+        rechazadas: analysis.summary.rechazadas
       },
-      errores: invalidRows
+      errores: analysis.invalidRows.map(r => ({
+        fila: r.fila,
+        datos: r.datosOriginales,
+        errores: r.errores
+      }))
     });
   } catch (err) {
     return res.status(400).json({ error: err.message || 'Error procesando la planilla de Excel.' });
@@ -38,4 +53,3 @@ router.post('/', upload.single('archivo'), (req, res) => {
 });
 
 module.exports = router;
-

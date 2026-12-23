@@ -1,6 +1,6 @@
 # Panel de Control de Producción y Validador de Planillas
 
-> **Sistema web para ingesta de planillas Excel de producción con dashboard de KPIs y exportación de reportes.**
+> **Sistema web integral de RRHH, Administración de Personal, ingesta inteligente de planillas Excel desordenadas, pre-liquidación y control de producción industrial.**
 
 [![Demo en Vivo](https://img.shields.io/badge/Demo_en_Vivo-Render-brightgreen?style=for-the-badge&logo=render&logoColor=white)](https://panel-de-control-de-producci-n-y.onrender.com/)
 
@@ -33,8 +33,10 @@ No necesitás inventar datos. El repositorio incluye archivos reales de ejemplo:
 
 | Proyecto | Archivo | Propósito de Prueba |
 | :--- | :--- | :--- |
-| **Panel Web** | [`panel-control-produccion/data/muestra.xlsx`](./panel-control-produccion/data/muestra.xlsx) | Lote de 18 registros limpios para carga y visualización inmediata de KPIs. |
-| **Panel Web** | [`panel-control-produccion/data/muestra_con_errores.xlsx`](./panel-control-produccion/data/muestra_con_errores.xlsx) | Lote con errores deliberados (fechas inválidas, negativos, scrap > producción) para auditar el validador en pantalla. |
+| **Panel Web RRHH** | [`panel-control-produccion/data/parte_rrhh_desordenado.xlsx`](./panel-control-produccion/data/parte_rrhh_desordenado.xlsx) | Planilla multi-hoja desordenada (encabezados desplazados, celdas agrupadas, fechas mixtas, comas decimales, turno nocturno, licencias médicas y 2 errores editables inline). |
+| **Panel Web RRHH** | [`panel-control-produccion/data/padron_personal_ejemplo.xlsx`](./panel-control-produccion/data/padron_personal_ejemplo.xlsx) | Padrón de altas/actualización de personal con importes en formato moneda argentina. |
+| **Panel Web Planta** | [`panel-control-produccion/data/muestra.xlsx`](./panel-control-produccion/data/muestra.xlsx) | Lote de 18 registros limpios para carga y visualización inmediata de KPIs de producción. |
+| **Panel Web Planta** | [`panel-control-produccion/data/muestra_con_errores.xlsx`](./panel-control-produccion/data/muestra_con_errores.xlsx) | Lote con errores deliberados (fechas inválidas, negativos, scrap > producción) para auditar el validador en pantalla. |
 | **CLI Python** | [`consolidador-planillas/planillas_ejemplo/sector_A.xlsx`](./consolidador-planillas/planillas_ejemplo/sector_A.xlsx) | Turnos de Administración (incluye duplicado intra-planilla y celdas vacías). |
 | **CLI Python** | [`consolidador-planillas/planillas_ejemplo/sector_B.xlsx`](./consolidador-planillas/planillas_ejemplo/sector_B.xlsx) | Turnos de Logística (incluye horas > 12 y horas extra negativas). |
 | **CLI Python** | [`consolidador-planillas/planillas_ejemplo/sector_C.xlsx`](./consolidador-planillas/planillas_ejemplo/sector_C.xlsx) | Turnos de Planta (incluye duplicado inter-planillas y turno no homologado). |

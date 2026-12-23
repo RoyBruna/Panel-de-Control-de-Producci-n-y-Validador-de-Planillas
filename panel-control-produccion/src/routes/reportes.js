@@ -34,14 +34,14 @@ router.get('/lineas', (req, res) => {
   }
 });
 
-router.get('/exportar', (req, res) => {
+router.get('/exportar', async (req, res) => {
   try {
     const { desde, hasta, linea } = req.query;
     const filtros = { desde, hasta, linea };
     const metricas = getMetricas(filtros);
     const detalle = getAllDetalleForExport(filtros);
 
-    const buffer = generateExcelReport(metricas, detalle, filtros);
+    const buffer = await generateExcelReport(metricas, detalle, filtros);
     const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const filename = `reporte_produccion_${timestamp}.xlsx`;
 
@@ -54,4 +54,3 @@ router.get('/exportar', (req, res) => {
 });
 
 module.exports = router;
-

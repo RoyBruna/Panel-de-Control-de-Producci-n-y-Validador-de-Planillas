@@ -1,7 +1,7 @@
 {
   "name": "panel-control-produccion",
-  "version": "1.0.0",
-  "description": "Sistema de ingesta de planillas Excel de producción, persistencia en SQLite, panel de control gerencial y exportación de reportes.",
+  "version": "2.0.0",
+  "description": "Sistema integral de Operaciones, Administración de Personal (RRHH), ingesta inteligente de planillas Excel desordenadas y pre-liquidación.",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js"
@@ -10,19 +10,23 @@
     "node": ">=22.5.0"
   },
   "keywords": [
+    "rrhh",
     "excel",
     "produccion",
+    "pre-liquidacion",
+    "asistencia",
     "dashboard",
     "sqlite",
     "express",
+    "exceljs",
     "sheetjs"
   ],
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "multer": "^1.4.5-lts.1",
     "xlsx": "^0.18.5"
   }
 }
-

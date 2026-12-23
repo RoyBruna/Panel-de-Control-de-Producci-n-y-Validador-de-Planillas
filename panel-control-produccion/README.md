@@ -1,88 +1,77 @@
-# Panel de Control de Producción
+# SGP & RRHH — Sistema Integral de Operaciones, Administración de Personal y Pre-Liquidación
 
-Sistema web para la ingesta, validación automatizada y análisis operativo de planillas de producción industrial con persistencia en base de datos relacional y exportación ejecutiva.
+Sistema web corporativo para la gestión integral de Recursos Humanos, ingesta tolerante a planillas Excel desordenadas, control de turnos/asistencia, seguimiento médico/ART, pre-liquidación configurable de haberes y control operativo de producción industrial.
 
 [![Demo en Vivo](https://img.shields.io/badge/Demo_en_Vivo-Render-brightgreen?style=for-the-badge&logo=render&logoColor=white)](https://panel-de-control-de-producci-n-y.onrender.com/)
 
-> **URL de producción:** [https://panel-de-control-de-producci-n-y.onrender.com/](https://panel-de-control-de-producci-n-y.onrender.com/)
+> **URL en producción:** [https://panel-de-control-de-producci-n-y.onrender.com/](https://panel-de-control-de-producci-n-y.onrender.com/)
 
-![Vista del Dashboard](screenshots/dashboard.png)
+![Vista del Tablero Ejecutivo](screenshots/dashboard.png)
 
 ## Stack Tecnológico
 
-- **Backend:** Node.js, Express.js
-- **Persistencia:** SQLite (integridad referencial, transacciones atómicas WAL)
-- **Motor de Planillas:** SheetJS (`xlsx`) para parseo y generación de libros de cálculo
-- **Frontend:** Vanilla HTML5, CSS3 corporativo (diseño sobrio orientado a operaciones industriales), JavaScript ES6+
-- **Visualización:** Chart.js (evolución de volumen, scrap y distribución por turno)
+- **Backend:** Node.js (22+), Express.js
+- **Persistencia:** SQLite (`node:sqlite` nativo, WAL mode, integridad referencial, transacciones atómicas y precarga automática de datos de prueba)
+- **Motor de Planillas:** SheetJS (`xlsx`) para lectura resiliente de `.xlsx`, `.xls` y `.csv` + ExcelJS (`exceljs`) para exportación de libros corporativos con formato, autofiltros y monedas
+- **Frontend:** Vanilla HTML5, CSS3 corporativo sobrio, JavaScript ES6+ modular y Chart.js local (sin dependencias externas)
 
-## Qué problema resuelve
+## Qué problema resuelve en RRHH y Planta
 
-- **Elimina la carga manual:** Procesa planillas de turnos en segundos, rechazando automáticamente registros inconsistentes (cantidades negativas, fechas inválidas, discrepancias de descarte).
-- **Consolida datos dispersos:** Centraliza lotes operativos multi-línea y multi-turno en un único repositorio relacional normalizado.
-- **Genera reportes en 1 clic:** Exporta reportes consolidados en formato `.xlsx` con hojas separadas de "Resumen" gerencial y "Detalle" transaccional.
+- **Resiste planillas Excel reales (mal armadas o complejas):** Detecta automáticamente encabezados desplazados bajo filas de título, expande celdas combinadas (`!merges`), aplica fill-down en bloques agrupados, consolida libros multi-hoja, entiende fechas mixtas (`18/12/2026`, `22-dic-26`, seriales Excel), comas decimales argentinas (`8,5`, `$ 7.350,00`), duraciones (`08:30`), turnos nocturnos calculados desde Entrada/Salida y abreviaturas de RRHH (`P`, `LM`, `ART`, `AI`, `FT`).
+- **Mapeo personalizable y corrección inline:** Permite mapear visualmente cualquier estructura de columnas, guardar perfiles reutilizables por sector y corregir filas con errores directamente en pantalla antes de persistir.
+- **Gestión completa de Administración de Personal:** Legajos con modalidad jornalizada o mensualizada, parte diario de asistencia y turnos, seguimiento de certificados médicos, siniestros ART, vencimientos y aptos de reintegro sincronizados automáticamente con el padrón.
+- **Pre-Liquidación e Ítems configurables:** Calcula horas normales, extras al 50% y 100%, nocturnidad (Art. 200 LCT), feriados trabajados, antigüedad, presentismo (con justificación de pérdida), viáticos, bonos/adelantos y retenciones de ley. Permite crear/activar ítems de pago y ajustar parámetros de cálculo en vivo.
+- **Exportación corporativa en 1 clic:** Genera libros Excel estilizados (`.xlsx`) de 5 hojas para Pre-Liquidación RRHH (`Resumen Ejecutivo`, `Pre-Liquidación`, `Detalle Asistencia`, `Licencias y Médico`, `Auditoría y Alertas`), Padrón de Personal y Reporte de Producción (`Resumen` + `Detalle`).
 
-## Estructura de Planilla Requerida
+## Planillas de Prueba Incluidas
 
-El archivo Excel a importar (`.xlsx` o `.xls`) debe contener las siguientes columnas (se admiten variantes en mayúsculas/minúsculas y tildes):
+Disponibles en `data/` y descargables/cargables en 1 clic desde el **Importador Excel**:
 
-| Columna | Tipo de Dato | Validación |
-| :--- | :--- | :--- |
-| `fecha` | Fecha / YYYY-MM-DD | Fecha válida |
-| `turno` | Texto | No vacío (ej. Mañana, Tarde, Noche) |
-| `linea` | Texto | No vacío (ej. Línea 1, Línea 2) |
-| `producto` | Texto | Identificador o nombre del artículo |
-| `cantidad_producida` | Entero | Mayor o igual a 0 |
-| `cantidad_defectuosa` | Entero | Mayor o igual a 0 y menor o igual a cantidad_producida |
-| `operario` | Texto | Nombre o identificador del responsable |
-
-> Se incluyen planillas de prueba en la carpeta `data/`:
-> - `data/muestra.xlsx`: Lote con 18 registros limpios para demostración inmediata.
-> - `data/muestra_con_errores.xlsx`: Lote con casos deliberados de prueba (fechas inválidas, cantidades negativas y scrap inconsistente) para auditar el validador.
+- `data/parte_rrhh_desordenado.xlsx`: Libro multi-hoja con banners, encabezados en fila 4 y fila 3, celdas agrupadas, comas decimales, turno nocturno sin columna de horas, certificado médico inferido desde observaciones, fila de totales al pie y 2 errores deliberados para probar la corrección inline.
+- `data/padron_personal_ejemplo.xlsx`: Altas y actualizaciones de personal con tarifas en formato moneda argentina (`$ 7.350,00`, `$ 1.540.000,00`).
+- `data/muestra.xlsx` y `data/muestra_con_errores.xlsx`: Lotes de producción industrial y control de scrap.
 
 ## Instalación y Puesta en Marcha
 
-1. Acceder al directorio del proyecto:
-   ```bash
-   cd panel-control-produccion
-   ```
+```bash
+cd panel-control-produccion
+npm install
+npm start
+```
 
-2. Instalar dependencias:
-   ```bash
-   npm install
-   ```
+Abrir en el navegador: `http://localhost:3000`
 
-3. Iniciar la aplicación:
-   ```bash
-   npm start
-   ```
-
-4. Abrir en el navegador:
-   `http://localhost:3000`
-
-## Arquitectura de Carpetas
+## Arquitectura
 
 ```text
 panel-control-produccion/
 ├── data/
-│   ├── muestra.xlsx             # Planilla de prueba limpia
-│   ├── muestra_con_errores.xlsx # Planilla con casos de rechazo
-│   └── produccion.db            # Base SQLite autogenerada
+│   ├── parte_rrhh_desordenado.xlsx   # Excel multi-hoja desordenado de prueba
+│   ├── padron_personal_ejemplo.xlsx  # Padrón con formato moneda argentina
+│   ├── muestra.xlsx                  # Planilla de producción limpia
+│   └── muestra_con_errores.xlsx      # Planilla de producción con rechazos
 ├── public/
-│   ├── index.html               # Vista del panel gerencial
-│   ├── styles.css               # Estilos sobrios corporativos
-│   ├── dashboard.js             # Lógica cliente, KPIs y gráficos
-│   └── vendor/
-│       └── chart.umd.min.js     # Bundle local para ejecución offline
+│   ├── index.html                    # Interfaz corporativa de 6 módulos
+│   ├── styles.css                    # Sistema visual sobrio Slate/Navy
+│   ├── app.js                        # Controlador RRHH, liquidación y producción
+│   ├── importer.js                   # Asistente interactivo de mapeo y corrección
+│   └── vendor/chart.umd.min.js       # Chart.js local
 ├── src/
-│   ├── server.js                # Servidor Express y middleware
-│   ├── db.js                    # Acceso a datos, esquema y consultas agregadas
+│   ├── server.js                     # Servidor Express y bootstrap
+│   ├── db.js                         # Esquema SQLite relacional (11 tablas)
+│   ├── seed.js                       # Precarga automática de datos realistas
+│   ├── generateSamples.js            # Generador de planillas complejas de prueba
 │   ├── routes/
-│   │   ├── upload.js            # Ingesta y validación de archivos
-│   │   └── reportes.js          # Métricas, detalle y exportación
+│   │   ├── rrhh.js                   # CRUD personal, asistencia, médico, ítems y nómina
+│   │   ├── import.js                 # Análisis, perfiles, corrección y commit atómico
+│   │   ├── upload.js                 # Carga rápida de producción
+│   │   └── reportes.js               # Métricas y exportación de producción
 │   └── services/
-│       ├── excelParser.js       # Validación y sanitización de filas
-│       └── excelExport.js       # Construcción de libro Excel multi-hoja
+│       ├── smartExcelEngine.js       # Motor tolerante a Excels desordenados
+│       ├── payrollEngine.js          # Motor de pre-liquidación y alertas RRHH
+│       └── excelExport.js            # Exportador corporativo multi-hoja (ExcelJS)
+├── screenshots/
+│   └── dashboard.png
 ├── package.json
 └── README.md
 ```
