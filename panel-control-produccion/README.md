@@ -31,6 +31,18 @@ Disponibles en `data/` y descargables/cargables en 1 clic desde el **Importador 
 - `data/padron_personal_ejemplo.xlsx`: Altas y actualizaciones de personal con tarifas en formato moneda argentina (`$ 7.350,00`, `$ 1.540.000,00`).
 - `data/muestra.xlsx` y `data/muestra_con_errores.xlsx`: Lotes de producción industrial y control de scrap.
 
+## Seguridad y Control de Accesos
+
+- **Autenticación robusta:** Contraseñas hasheadas con `scrypt` (salt aleatorio de 16 bytes + comparación en tiempo constante `timingSafeEqual` vía `node:crypto`).
+- **Sesiones seguras:** Tokens opacos almacenados como hash `SHA-256` en SQLite y entregados en cookies `HttpOnly`, `SameSite=Strict` y `Secure` bajo HTTPS (con expiración a las 8 h y revocación inmediata en logout/desactivación).
+- **Anti-CSRF y Anti-Fuerza Bruta:** Verificación de cabecera `X-CSRF-Token` en toda petición de escritura, rate limiting por IP en login/uploads/API y bloqueo automático de cuenta por 15 minutos tras 5 intentos fallidos.
+- **Control de acceso por roles (RBAC):**
+  - `ADMIN`: Acceso total, gestión de usuarios, desbloqueo de cuentas y registro de auditoría.
+  - `RRHH`: Padrón, asistencia, control médico/ART, pre-liquidación, ítems, reglas y exportaciones.
+  - `SUPERVISOR`: Operaciones de planta, partes diarios de asistencia y lectura sin datos salariales (ocultos desde backend).
+- **Defensa en profundidad:** Cabeceras OWASP (`Content-Security-Policy` estricta, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `HSTS`), validación de firma binaria (*magic bytes*) en subidas `.xlsx`/`.xls`/`.csv` y mitigación de *Excel Formula Injection* al exportar.
+- **Configuración en producción (Render):** Podés definir `ADMIN_PASSWORD`, `RRHH_PASSWORD` y `SUPERVISOR_PASSWORD` como variables de entorno.
+
 ## Instalación y Puesta en Marcha
 
 ```bash

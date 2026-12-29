@@ -16,8 +16,10 @@ const {
   deletePerfilMapeo,
   logImportacion,
   listHistorialImportaciones,
-  runInTransaction
+  runInTransaction,
+  writeAuditLog
 } = require('../db');
+const { uploadLimiter, validateSpreadsheetFile, getClientIp } = require('../middleware/security');
 
 const router = express.Router();
 const upload = multer({
@@ -25,7 +27,6 @@ const upload = multer({
   limits: { fileSize: 15 * 1024 * 1024 }
 });
 
-// Caché en memoria acotada para re-analizar planillas sin resubir el archivo en cada ajuste de mapeo
 const sessionStore = new Map();
 const MAX_SESSIONS = 15;
 const SESSION_TTL_MS = 20 * 60 * 1000;
@@ -41,11 +42,18 @@ function pruneSessions() {
   }
 }
 
-function storeSession(filename, buffer) {
+function storeSession(filename, buffer, ownerId) {
   pruneSessions();
-  const token = crypto.randomBytes(12).toString('hex');
-  sessionStore.set(token, { filename, buffer, createdAt: Date.now() });
+  const token = crypto.randomBytes(16).toString('hex');
+  sessionStore.set(token, { filename, buffer, ownerId, createdAt: Date.now() });
   return token;
+}
+
+function getOwnedSession(token, userId) {
+  const sess = sessionStore.get(token);
+  if (!sess) return null;
+  if (sess.ownerId !== userId) return null;
+  return sess;
 }
 
 const SAMPLE_FILES = {
@@ -66,12 +74,10 @@ const SAMPLE_FILES = {
   }
 };
 
-router.post('/analyze', upload.single('archivo'), (req, res) => {
+router.post('/analyze', uploadLimiter, upload.single('archivo'), (req, res) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No se recibió ningún archivo Excel o CSV.' });
-    }
-    const token = storeSession(req.file.originalname, req.file.buffer);
+    validateSpreadsheetFile(req.file);
+    const token = storeSession(req.file.originalname, req.file.buffer, req.user.id);
     const options = {};
     if (req.body.destino) options.destino = req.body.destino;
     if (req.body.fillDown === 'true') options.fillDown = true;
@@ -91,7 +97,7 @@ router.post('/load-sample/:sampleId', (req, res) => {
       return res.status(404).json({ error: 'Planilla de ejemplo no disponible.' });
     }
     const buffer = fs.readFileSync(sample.path);
-    const token = storeSession(sample.filename, buffer);
+    const token = storeSession(sample.filename, buffer, req.user.id);
     const analysis = analyzeWorkbook(buffer, sample.defaultOptions);
     res.json({
       token,
@@ -115,7 +121,7 @@ router.get('/sample-file/:sampleId', (req, res) => {
 router.post('/reanalyze', (req, res) => {
   try {
     const { token, ...options } = req.body || {};
-    const sess = sessionStore.get(token);
+    const sess = getOwnedSession(token, req.user.id);
     if (!sess) {
       return res.status(404).json({ error: 'La sesión del archivo expiró. Volvé a seleccionar la planilla.' });
     }
@@ -130,12 +136,26 @@ router.post('/reanalyze', (req, res) => {
 router.post('/commit', (req, res) => {
   try {
     const { token, saveProfileName, ...options } = req.body || {};
-    const sess = sessionStore.get(token);
+    const sess = getOwnedSession(token, req.user.id);
     if (!sess) {
       return res.status(404).json({ error: 'La sesión del archivo expiró. Volvé a subir la planilla.' });
     }
 
     const analysis = analyzeWorkbook(sess.buffer, options);
+
+    if (['RRHH_PERSONAL', 'RRHH_NOVEDADES'].includes(analysis.destino) && !['ADMIN', 'RRHH'].includes(req.user.rol)) {
+      writeAuditLog({
+        usuario: req.user.username,
+        rol: req.user.rol,
+        accion: 'ACCESS_DENIED',
+        detalle: `Intento no autorizado de importar ${analysis.destino} (${sess.filename})`,
+        ip: getClientIp(req)
+      });
+      return res.status(403).json({
+        error: 'Tu rol solo permite importar partes de Asistencia o Producción.'
+      });
+    }
+
     let result = { insertadas: 0, actualizadas: 0, omitidas: 0, empleadosCreados: 0 };
 
     if (analysis.validRows.length > 0) {
@@ -205,6 +225,14 @@ router.post('/commit', (req, res) => {
       actualizadas: result.actualizadas || 0,
       rechazadas: analysis.summary.rechazadas,
       advertencias: analysis.summary.advertencias
+    });
+
+    writeAuditLog({
+      usuario: req.user.username,
+      rol: req.user.rol,
+      accion: 'IMPORT_COMMIT',
+      detalle: `${sess.filename} → ${analysis.destino} (+${result.insertadas} ins / ${result.actualizadas || 0} act / ${analysis.summary.rechazadas} rech)`,
+      ip: getClientIp(req)
     });
 
     sessionStore.delete(token);

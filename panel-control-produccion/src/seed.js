@@ -12,8 +12,11 @@ const {
   savePerfilMapeo,
   logImportacion,
   getEmpleadoByLegajo,
-  listConceptos
+  listConceptos,
+  writeAuditLog,
+  createUsuario
 } = require('./db');
+const { hashPassword } = require('./services/authService');
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -401,6 +404,42 @@ function seedIfEmpty() {
       { fecha: isoDate(year, month, 6), turno: 'Noche', linea: 'Línea 3', producto: 'Eje Motor E-500', cantidad_producida: 160, cantidad_defectuosa: 3, operario: 'G. Pérez' }
     ];
     insertBatch(sampleProd);
+  }
+
+  // 5. Usuarios iniciales separados por rol (contraseñas sobreescribibles por variables de entorno en Render)
+  const userCount = db.prepare('SELECT COUNT(*) AS c FROM usuarios').get().c;
+  if (userCount === 0) {
+    const adminPass = process.env.ADMIN_PASSWORD || 'AdminSGP2026!';
+    const rrhhPass = process.env.RRHH_PASSWORD || 'RrhhSGP2026!';
+    const supPass = process.env.SUPERVISOR_PASSWORD || 'PlantaSGP2026!';
+
+    runInTransaction(() => {
+      createUsuario({
+        username: 'admin',
+        nombre_completo: 'Administrador SGP',
+        rol: 'ADMIN',
+        password_hash: hashPassword(adminPass)
+      });
+      createUsuario({
+        username: 'rrhh',
+        nombre_completo: 'Analista de RRHH',
+        rol: 'RRHH',
+        password_hash: hashPassword(rrhhPass)
+      });
+      createUsuario({
+        username: 'supervisor',
+        nombre_completo: 'Supervisor de Planta',
+        rol: 'SUPERVISOR',
+        password_hash: hashPassword(supPass)
+      });
+      writeAuditLog({
+        usuario: 'system',
+        rol: 'ADMIN',
+        accion: 'SYSTEM_INIT',
+        detalle: 'Sistema inicializado con RBAC y protección anti-fuerza bruta',
+        ip: 'localhost'
+      });
+    });
   }
 }
 

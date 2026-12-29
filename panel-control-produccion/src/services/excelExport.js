@@ -22,6 +22,13 @@ const THIN_BORDER = {
   right: { style: 'thin', color: { argb: THEME.border } }
 };
 
+// Mitiga Excel Formula Injection (CSV/XLSX Injection) prefijando valores de texto que inician con =, +, -, @, TAB o CR
+function safeCell(val) {
+  if (typeof val !== 'string') return val;
+  if (/^[=+\-@\t\r]/.test(val)) return `'${val}`;
+  return val;
+}
+
 function styleHeaderRow(row, fillArgb = THEME.navy) {
   row.height = 24;
   row.eachCell(cell => {
@@ -128,9 +135,9 @@ async function generateExcelReport(metricas, detalle, filtros = {}) {
   styleHeaderRow(wsDet.addRow(detHeaders), THEME.navy);
   detalle.forEach((d, idx) => {
     const r = wsDet.addRow([
-      d.id, d.fecha, d.turno, d.linea, d.producto,
+      d.id, d.fecha, safeCell(d.turno), safeCell(d.linea), safeCell(d.producto),
       d.cantidad_producida, d.cantidad_defectuosa,
-      (Number(d.pct_defectuoso || 0)) / 100, d.operario
+      (Number(d.pct_defectuoso || 0)) / 100, safeCell(d.operario)
     ]);
     r.eachCell((cell, col) => {
       cell.border = THIN_BORDER;
@@ -221,7 +228,7 @@ async function generatePayrollExcel(liquidacionData, asistenciaRows, medicasRows
 
   liquidaciones.forEach((l, idx) => {
     const r = wsLiq.addRow([
-      l.legajo, l.cuil, l.apellido_nombre, l.sector, l.puesto, l.modalidad_pago,
+      safeCell(l.legajo), safeCell(l.cuil), safeCell(l.apellido_nombre), safeCell(l.sector), safeCell(l.puesto), l.modalidad_pago,
       l.estado_actual, l.dias_trabajados, l.dias_licencia_paga, l.dias_injustificados,
       l.horas_normales, l.horas_extra_50, l.horas_extra_100, l.horas_nocturnas,
       l.gana_presentismo ? 'SÍ' : 'NO',
@@ -270,9 +277,9 @@ async function generatePayrollExcel(liquidacionData, asistenciaRows, medicasRows
   ]), THEME.navy);
   asistenciaRows.forEach((a, idx) => {
     const r = wsAsis.addRow([
-      a.fecha, a.legajo, a.apellido_nombre, a.sector, a.turno, a.estado_dia,
+      a.fecha, safeCell(a.legajo), safeCell(a.apellido_nombre), safeCell(a.sector), safeCell(a.turno), a.estado_dia,
       a.hora_entrada, a.hora_salida, a.horas_normales, a.horas_extra_50, a.horas_extra_100,
-      a.horas_nocturnas, a.tardanza_min, a.origen, a.observaciones
+      a.horas_nocturnas, a.tardanza_min, a.origen, safeCell(a.observaciones)
     ]);
     r.eachCell((cell, col) => {
       cell.border = THIN_BORDER;
@@ -295,9 +302,9 @@ async function generatePayrollExcel(liquidacionData, asistenciaRows, medicasRows
   ]), 'FF78281F');
   medicasRows.forEach((m, idx) => {
     const r = wsMed.addRow([
-      m.legajo, m.apellido_nombre, m.sector, m.tipo, m.fecha_inicio, m.fecha_fin, m.dias_totales,
-      m.entidad_medica, m.nro_siniestro_certificado, m.certificado_entregado ? 'ENTREGADO' : 'PENDIENTE',
-      m.apto_reintegro, m.estado, `${m.diagnostico_resumen}${m.observaciones ? ' — ' + m.observaciones : ''}`
+      safeCell(m.legajo), safeCell(m.apellido_nombre), safeCell(m.sector), m.tipo, m.fecha_inicio, m.fecha_fin, m.dias_totales,
+      safeCell(m.entidad_medica), safeCell(m.nro_siniestro_certificado), m.certificado_entregado ? 'ENTREGADO' : 'PENDIENTE',
+      m.apto_reintegro, m.estado, safeCell(`${m.diagnostico_resumen}${m.observaciones ? ' — ' + m.observaciones : ''}`)
     ]);
     r.eachCell((cell, col) => {
       cell.border = THIN_BORDER;
@@ -316,7 +323,7 @@ async function generatePayrollExcel(liquidacionData, asistenciaRows, medicasRows
   const wsAl = wb.addWorksheet('Auditoría y Alertas', { views: [{ state: 'frozen', ySplit: 1 }] });
   styleHeaderRow(wsAl.addRow(['Severidad', 'Categoría', 'Legajo', 'Empleado', 'Detalle de Alerta']), THEME.slate);
   alertas.forEach(a => {
-    const r = wsAl.addRow([a.severidad.toUpperCase(), a.categoria, a.legajo, a.empleado, a.mensaje]);
+    const r = wsAl.addRow([a.severidad.toUpperCase(), safeCell(a.categoria), safeCell(a.legajo), safeCell(a.empleado), safeCell(a.mensaje)]);
     r.eachCell((cell, col) => {
       cell.border = THIN_BORDER;
       if (col === 1) {
@@ -342,9 +349,9 @@ async function generatePersonalExcel(empleados) {
   ]), THEME.navy);
   empleados.forEach((e, idx) => {
     const r = ws.addRow([
-      e.legajo, e.cuil, e.apellido_nombre, e.sector, e.puesto, e.categoria,
-      e.convenio, e.turno_habitual, e.fecha_ingreso, e.modalidad_pago,
-      e.valor_hora, e.sueldo_basico, e.estado_actual, e.obra_social
+      safeCell(e.legajo), safeCell(e.cuil), safeCell(e.apellido_nombre), safeCell(e.sector), safeCell(e.puesto), safeCell(e.categoria),
+      safeCell(e.convenio), safeCell(e.turno_habitual), e.fecha_ingreso, e.modalidad_pago,
+      e.valor_hora, e.sueldo_basico, e.estado_actual, safeCell(e.obra_social)
     ]);
     r.eachCell((cell, col) => {
       cell.border = THIN_BORDER;

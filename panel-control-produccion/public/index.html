@@ -8,7 +8,38 @@
   <script src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
-  <div class="shell">
+  <!-- ==================== PANTALLA DE ACCESO CORPORATIVO ==================== -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-brand-mark">SGP</div>
+        <div>
+          <h1 class="auth-title">Acceso Corporativo — SGP &amp; RRHH</h1>
+          <p class="auth-sub">Autenticación requerida · Control de accesos por rol</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="auth-form" autocomplete="on">
+        <div class="field">
+          <label for="login-username">Usuario</label>
+          <input type="text" id="login-username" name="username" class="form-control" placeholder="Ingresá tu usuario" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="login-password">Contraseña</label>
+          <input type="password" id="login-password" name="password" class="form-control" placeholder="Ingresá tu contraseña" autocomplete="current-password" required>
+        </div>
+        <div id="login-error" class="auth-error hidden" role="alert"></div>
+        <button type="submit" id="btn-login-submit" class="btn btn-primary auth-submit">Ingresar al Sistema</button>
+      </form>
+
+      <div class="auth-footer">
+        <span class="dot-ok"></span>
+        <span>Sesión HttpOnly · Protección CSRF &amp; Anti-Fuerza Bruta</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="shell hidden" id="app-shell">
     <!-- Barra Lateral Ejecutiva -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
@@ -38,7 +69,7 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           <span>Turnos y Médico / ART</span>
         </button>
-        <button class="nav-item" data-view="liquidacion">
+        <button class="nav-item" data-view="liquidacion" data-roles="ADMIN,RRHH">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
           <span>Pre-Liquidación e Ítems</span>
         </button>
@@ -48,9 +79,25 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           <span>Control de Producción</span>
         </button>
+
+        <div class="nav-group-label" data-roles="ADMIN">Seguridad</div>
+        <button class="nav-item" data-view="seguridad" data-roles="ADMIN">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Seguridad y Usuarios</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
+        <div class="user-box">
+          <div class="user-meta">
+            <div class="user-name" id="user-name">—</div>
+            <span class="badge badge-slate" id="user-role">—</span>
+          </div>
+          <div class="user-actions">
+            <button type="button" class="btn-sidebar" id="btn-change-password">Clave</button>
+            <button type="button" class="btn-sidebar btn-sidebar-out" id="btn-logout">Salir</button>
+          </div>
+        </div>
         <div class="db-pill"><span class="dot-ok"></span> SQLite WAL Activo</div>
         <div class="sidebar-note">Node.js · SheetJS · ExcelJS</div>
       </div>
@@ -726,6 +773,60 @@
                   </tr>
                 </thead>
                 <tbody id="prod-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 7. SEGURIDAD, USUARIOS Y AUDITORÍA (ADMIN) ==================== -->
+        <section id="view-seguridad" class="view">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Gestión de Usuarios y Roles (RBAC)</h2>
+                <span class="card-hint">Control de cuentas, bloqueo por intentos fallidos y reseteo de credenciales</span>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btn-new-user">+ Nuevo Usuario</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Usuario</th>
+                    <th>Nombre Completo</th>
+                    <th>Rol</th>
+                    <th>Estado</th>
+                    <th class="num">Intentos</th>
+                    <th>Último Ingreso</th>
+                    <th class="num">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="seg-users-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Registro de Auditoría de Seguridad</h2>
+                <span class="card-hint">Trazabilidad de ingresos, bloqueos, denegaciones de acceso, exportaciones e importaciones</span>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="btn-refresh-audit">Actualizar</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Fecha / Hora</th>
+                    <th>Usuario</th>
+                    <th>Rol</th>
+                    <th>Evento</th>
+                    <th>Detalle</th>
+                    <th>IP</th>
+                  </tr>
+                </thead>
+                <tbody id="seg-audit-body"></tbody>
               </table>
             </div>
           </div>

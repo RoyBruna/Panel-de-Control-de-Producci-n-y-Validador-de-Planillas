@@ -189,6 +189,45 @@ function initSchema() {
       advertencias INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS usuarios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+      nombre_completo TEXT NOT NULL,
+      rol TEXT NOT NULL DEFAULT 'RRHH',
+      password_hash TEXT NOT NULL,
+      activo INTEGER NOT NULL DEFAULT 1,
+      failed_attempts INTEGER NOT NULL DEFAULT 0,
+      locked_until TEXT,
+      last_login_at TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS sesiones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      token_hash TEXT UNIQUE NOT NULL,
+      usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+      csrf_token TEXT NOT NULL,
+      ip TEXT DEFAULT '',
+      user_agent TEXT DEFAULT '',
+      expires_at TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sesiones_token ON sesiones(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
+
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      usuario TEXT NOT NULL DEFAULT 'anon',
+      rol TEXT DEFAULT '',
+      accion TEXT NOT NULL,
+      detalle TEXT DEFAULT '',
+      ip TEXT DEFAULT '',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
   `);
 }
 
@@ -1060,6 +1099,155 @@ function getAvailablePeriods() {
   return rows.map(r => r.periodo).filter(Boolean);
 }
 
+/* ==================== SEGURIDAD: USUARIOS, SESIONES Y AUDITORÍA ==================== */
+
+function getUsuarioByUsername(username) {
+  if (!username) return null;
+  return db.prepare('SELECT * FROM usuarios WHERE username = ? COLLATE NOCASE').get(String(username).trim()) || null;
+}
+
+function getUsuarioById(id) {
+  return db.prepare('SELECT * FROM usuarios WHERE id = ?').get(Number(id)) || null;
+}
+
+function listUsuarios() {
+  return db.prepare(`
+    SELECT id, username, nombre_completo, rol, activo, failed_attempts, locked_until, last_login_at, created_at
+    FROM usuarios
+    ORDER BY CASE rol WHEN 'ADMIN' THEN 1 WHEN 'RRHH' THEN 2 ELSE 3 END, username ASC
+  `).all();
+}
+
+function createUsuario({ username, nombre_completo, rol, password_hash }) {
+  const res = db.prepare(`
+    INSERT INTO usuarios (username, nombre_completo, rol, password_hash, activo)
+    VALUES (?, ?, ?, ?, 1)
+  `).run(
+    String(username).trim().toLowerCase(),
+    String(nombre_completo).trim(),
+    String(rol).toUpperCase(),
+    String(password_hash)
+  );
+  return db.prepare(`
+    SELECT id, username, nombre_completo, rol, activo, failed_attempts, locked_until, last_login_at, created_at
+    FROM usuarios WHERE id = ?
+  `).get(Number(res.lastInsertRowid));
+}
+
+function updateUsuario(id, data) {
+  const existing = getUsuarioById(id);
+  if (!existing) return null;
+  db.prepare(`
+    UPDATE usuarios SET
+      nombre_completo = ?,
+      rol = ?,
+      password_hash = ?,
+      activo = ?,
+      failed_attempts = ?,
+      locked_until = ?
+    WHERE id = ?
+  `).run(
+    data.nombre_completo !== undefined ? String(data.nombre_completo).trim() : existing.nombre_completo,
+    data.rol !== undefined ? String(data.rol).toUpperCase() : existing.rol,
+    data.password_hash !== undefined ? String(data.password_hash) : existing.password_hash,
+    data.activo !== undefined ? (data.activo ? 1 : 0) : existing.activo,
+    data.failed_attempts !== undefined ? Number(data.failed_attempts) : existing.failed_attempts,
+    data.locked_until !== undefined ? data.locked_until : existing.locked_until,
+    Number(id)
+  );
+  return db.prepare(`
+    SELECT id, username, nombre_completo, rol, activo, failed_attempts, locked_until, last_login_at, created_at
+    FROM usuarios WHERE id = ?
+  `).get(Number(id));
+}
+
+function recordFailedLogin(id, maxAttempts = 5, lockMinutes = 15) {
+  const existing = getUsuarioById(id);
+  if (!existing) return { attempts: 0, locked: false };
+  const nextAttempts = Number(existing.failed_attempts || 0) + 1;
+  const shouldLock = nextAttempts >= maxAttempts;
+  const lockedUntil = shouldLock ? new Date(Date.now() + lockMinutes * 60 * 1000).toISOString() : null;
+  db.prepare('UPDATE usuarios SET failed_attempts = ?, locked_until = ? WHERE id = ?')
+    .run(nextAttempts, lockedUntil, Number(id));
+  return { attempts: nextAttempts, locked: shouldLock, locked_until: lockedUntil };
+}
+
+function recordSuccessfulLogin(id) {
+  db.prepare('UPDATE usuarios SET failed_attempts = 0, locked_until = NULL, last_login_at = CURRENT_TIMESTAMP WHERE id = ?')
+    .run(Number(id));
+}
+
+function createSession({ token_hash, usuario_id, csrf_token, ip, user_agent, expires_at }) {
+  db.prepare(`
+    INSERT INTO sesiones (token_hash, usuario_id, csrf_token, ip, user_agent, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(
+    String(token_hash),
+    Number(usuario_id),
+    String(csrf_token),
+    String(ip || ''),
+    String(user_agent || ''),
+    String(expires_at)
+  );
+}
+
+function getSessionByTokenHash(tokenHash) {
+  if (!tokenHash) return null;
+  return db.prepare(`
+    SELECT
+      s.id AS session_id,
+      s.token_hash,
+      s.csrf_token,
+      s.expires_at,
+      u.id AS usuario_id,
+      u.username,
+      u.nombre_completo,
+      u.rol,
+      u.activo
+    FROM sesiones s
+    JOIN usuarios u ON s.usuario_id = u.id
+    WHERE s.token_hash = ?
+  `).get(String(tokenHash)) || null;
+}
+
+function deleteSessionByTokenHash(tokenHash) {
+  if (!tokenHash) return;
+  db.prepare('DELETE FROM sesiones WHERE token_hash = ?').run(String(tokenHash));
+}
+
+function deleteSessionsByUsuario(usuarioId, exceptTokenHash = null) {
+  if (exceptTokenHash) {
+    db.prepare('DELETE FROM sesiones WHERE usuario_id = ? AND token_hash != ?')
+      .run(Number(usuarioId), String(exceptTokenHash));
+  } else {
+    db.prepare('DELETE FROM sesiones WHERE usuario_id = ?').run(Number(usuarioId));
+  }
+}
+
+function purgeExpiredSessions() {
+  db.prepare('DELETE FROM sesiones WHERE expires_at <= ?').run(new Date().toISOString());
+}
+
+function writeAuditLog({ usuario = 'anon', rol = '', accion, detalle = '', ip = '' }) {
+  try {
+    db.prepare(`
+      INSERT INTO audit_log (usuario, rol, accion, detalle, ip)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(
+      String(usuario || 'anon').slice(0, 80),
+      String(rol || '').slice(0, 30),
+      String(accion || 'EVENT').slice(0, 60),
+      String(detalle || '').slice(0, 400),
+      String(ip || '').slice(0, 64)
+    );
+  } catch (_) {}
+}
+
+function listAuditLog(limit = 80) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 80, 1), 300);
+  return db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?').all(safeLimit);
+}
+
 module.exports = {
   db,
   DEFAULT_REGLAS_RRHH,
@@ -1100,5 +1288,19 @@ module.exports = {
   deletePerfilMapeo,
   logImportacion,
   listHistorialImportaciones,
-  getAvailablePeriods
+  getAvailablePeriods,
+  getUsuarioByUsername,
+  getUsuarioById,
+  listUsuarios,
+  createUsuario,
+  updateUsuario,
+  recordFailedLogin,
+  recordSuccessfulLogin,
+  createSession,
+  getSessionByTokenHash,
+  deleteSessionByTokenHash,
+  deleteSessionsByUsuario,
+  purgeExpiredSessions,
+  writeAuditLog,
+  listAuditLog
 };

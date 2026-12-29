@@ -6,6 +6,7 @@ __pycache__/
 
 # Local runtime data / caches
 *.log
+~$*
 panel-control-produccion/data/produccion.db*
 .DS_Store
 Thumbs.db

@@ -95,12 +95,27 @@ window.SmartImporter = (() => {
     loadHistoryAndProfiles();
   }
 
+  async function smartFetch(url, opts = {}) {
+    const method = String(opts.method || 'GET').toUpperCase();
+    const headers = { ...(opts.headers || {}) };
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && window.AppCsrfToken) {
+      headers['X-CSRF-Token'] = window.AppCsrfToken;
+    }
+    const res = await fetch(url, { credentials: 'same-origin', ...opts, headers });
+    if (res.status === 401 && window.AppOnUnauthorized) {
+      window.AppOnUnauthorized();
+      throw new Error('Sesión expirada. Iniciá sesión nuevamente.');
+    }
+    return res;
+  }
+
   async function loadHistoryAndProfiles() {
     try {
       const [histRes, profRes] = await Promise.all([
-        fetch('/api/import/historial'),
-        fetch('/api/import/perfiles')
+        smartFetch('/api/import/historial'),
+        smartFetch('/api/import/perfiles')
       ]);
+      if (!histRes.ok || !profRes.ok) return;
       const hist = await histRes.json();
       state.profiles = await profRes.json();
 
@@ -152,7 +167,7 @@ window.SmartImporter = (() => {
     fd.append('archivo', file);
 
     try {
-      const res = await fetch('/api/import/analyze', { method: 'POST', body: fd });
+      const res = await smartFetch('/api/import/analyze', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error al analizar planilla');
 
@@ -171,7 +186,7 @@ window.SmartImporter = (() => {
 
   async function loadSample(sampleId) {
     try {
-      const res = await fetch(`/api/import/load-sample/${sampleId}`, { method: 'POST' });
+      const res = await smartFetch(`/api/import/load-sample/${sampleId}`, { method: 'POST' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo cargar el ejemplo');
 
@@ -209,7 +224,7 @@ window.SmartImporter = (() => {
   async function reanalyze(opts = {}) {
     if (!state.token) return;
     try {
-      const res = await fetch('/api/import/reanalyze', {
+      const res = await smartFetch('/api/import/reanalyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(gatherOptions(opts))
@@ -479,7 +494,7 @@ window.SmartImporter = (() => {
         ...gatherOptions(),
         saveProfileName: document.getElementById('smart-save-profile').value.trim()
       };
-      const res = await fetch('/api/import/commit', {
+      const res = await smartFetch('/api/import/commit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

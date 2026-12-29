@@ -6,10 +6,14 @@
     personal: ['Legajos y Padrón de Personal', 'Administración de empleados, convenios, modalidades y estados vigentes'],
     asistencia: ['Turnos, Asistencia y Control Médico / ART', 'Parte diario de fichadas, horas extra, certificados médicos y seguimiento de reintegros'],
     liquidacion: ['Pre-Liquidación, Pagos e Ítems Configurables', 'Cálculo de haberes, presentismo, antigüedad, deducciones y exportación ejecutiva'],
-    produccion: ['Control de Producción y Calidad', 'Indicadores de planta, volumen por turno, tasa de scrap y reportes operativos']
+    produccion: ['Control de Producción y Calidad', 'Indicadores de planta, volumen por turno, tasa de scrap y reportes operativos'],
+    seguridad: ['Seguridad, Usuarios y Auditoría', 'Control de accesos por rol (RBAC), bloqueo de cuentas y trazabilidad de eventos']
   };
 
   const appState = {
+    user: null,
+    csrfToken: null,
+    initialized: false,
     activeView: 'resumen',
     periodo: new Date().toISOString().slice(0, 7),
     sector: '',
@@ -42,12 +46,59 @@
   }
   window.AppNotify = notify;
 
-  async function api(url, opts = {}) {
-    const res = await fetch(url, {
-      headers: opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : undefined,
-      ...opts
+  function showAuthScreen(errorMsg = '') {
+    appState.user = null;
+    appState.csrfToken = null;
+    window.AppCsrfToken = null;
+    document.getElementById('app-shell').classList.add('hidden');
+    document.getElementById('auth-screen').classList.remove('hidden');
+    const errBox = document.getElementById('login-error');
+    if (errorMsg) {
+      errBox.textContent = errorMsg;
+      errBox.classList.remove('hidden');
+    } else {
+      errBox.classList.add('hidden');
+    }
+    const uInput = document.getElementById('login-username');
+    if (uInput) uInput.focus();
+  }
+  window.AppOnUnauthorized = () => showAuthScreen('Tu sesión expiró. Iniciá sesión nuevamente.');
+
+  function applyRoleVisibility(rol) {
+    document.querySelectorAll('[data-roles]').forEach(el => {
+      const allowed = el.dataset.roles.split(',').map(s => s.trim());
+      el.classList.toggle('hidden', !allowed.includes(rol));
     });
-    const data = await res.json();
+    const isSupervisor = rol === 'SUPERVISOR';
+    const btnExportExec = document.getElementById('btn-exec-export-liq');
+    if (btnExportExec) btnExportExec.classList.toggle('hidden', isSupervisor);
+    const btnNewEmp = document.getElementById('btn-new-empleado');
+    if (btnNewEmp) btnNewEmp.classList.toggle('hidden', isSupervisor);
+    const btnExpEmp = document.getElementById('btn-export-personal');
+    if (btnExpEmp) btnExpEmp.classList.toggle('hidden', isSupervisor);
+    const btnNewMed = document.getElementById('btn-new-medica');
+    if (btnNewMed) btnNewMed.classList.toggle('hidden', isSupervisor);
+  }
+
+  async function api(url, opts = {}) {
+    const method = String(opts.method || 'GET').toUpperCase();
+    const headers = { ...(opts.headers || {}) };
+    if (opts.body && !(opts.body instanceof FormData) && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && appState.csrfToken) {
+      headers['X-CSRF-Token'] = appState.csrfToken;
+    }
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      ...opts,
+      headers
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && !url.startsWith('/api/auth/login')) {
+      showAuthScreen(data.error || 'Sesión expirada. Iniciá sesión nuevamente.');
+      throw new Error(data.error || 'Sesión requerida');
+    }
     if (!res.ok) throw new Error(data.error || 'Error en la operación');
     return data;
   }
@@ -106,6 +157,7 @@
     if (viewName === 'liquidacion') { loadLiquidacion(); loadConceptos(); loadReglasYNovedades(); }
     if (viewName === 'produccion') loadProduccion();
     if (viewName === 'importador') window.SmartImporter.loadHistoryAndProfiles();
+    if (viewName === 'seguridad') loadSeguridad();
   }
 
   async function refreshAll() {
@@ -115,8 +167,11 @@
     if (appState.activeView === 'resumen') await loadResumenEjecutivo();
     if (appState.activeView === 'personal') await loadEmpleados();
     if (appState.activeView === 'asistencia') { await loadAsistencia(); await loadMedicas(); }
-    if (appState.activeView === 'liquidacion') { await loadLiquidacion(); await loadConceptos(); await loadReglasYNovedades(); }
+    if (appState.activeView === 'liquidacion' && appState.user?.rol !== 'SUPERVISOR') {
+      await loadLiquidacion(); await loadConceptos(); await loadReglasYNovedades();
+    }
     if (appState.activeView === 'produccion') await loadProduccion();
+    if (appState.activeView === 'seguridad' && appState.user?.rol === 'ADMIN') await loadSeguridad();
   }
   window.AppRefreshAll = refreshAll;
 
@@ -139,6 +194,10 @@
   }
 
   async function loadConceptosCache() {
+    if (!appState.user || appState.user.rol === 'SUPERVISOR') {
+      appState.conceptos = [];
+      return;
+    }
     appState.conceptos = await api('/api/rrhh/conceptos');
   }
 
@@ -167,8 +226,10 @@
         `Certif. pend: ${k.certificados_pendientes} · ART: ${k.casos_art_activos}`;
 
       document.getElementById('exec-he').textContent = `${fmtDec(k.horas_extra_totales)} hs`;
-      document.getElementById('exec-neto').textContent = fmtMoney(k.masa_salarial_neta);
-      document.getElementById('exec-costo-empresa').textContent = `Costo empresa: ${fmtMoney(k.costo_laboral_empresa)}`;
+      document.getElementById('exec-neto').textContent = k.masa_salarial_neta === null ? 'Restringido' : fmtMoney(k.masa_salarial_neta);
+      document.getElementById('exec-costo-empresa').textContent = k.costo_laboral_empresa === null
+        ? 'Solo ADMIN / RRHH'
+        : `Costo empresa: ${fmtMoney(k.costo_laboral_empresa)}`;
 
       document.getElementById('exec-prod-total').textContent = `${fmtNum(k.produccion_total)} u`;
       document.getElementById('exec-prod-scrap').textContent = `Tasa de scrap: ${Number(k.scrap_pct).toFixed(2)}%`;
@@ -197,7 +258,7 @@
           <td class="num">${fmtDec(s.horas_normales)}</td>
           <td class="num">${fmtDec(s.horas_extra)}</td>
           <td class="num ${s.ausencias_injustificadas > 0 ? 'text-danger' : ''}">${s.ausencias_injustificadas}</td>
-          <td class="num"><strong>${fmtMoney(s.neto_a_pagar)}</strong></td>
+          <td class="num"><strong>${s.neto_a_pagar === null ? 'Restringido' : fmtMoney(s.neto_a_pagar)}</strong></td>
         </tr>
       `).join('') || '<tr><td colspan="6" class="text-muted">Sin datos en el período.</td></tr>';
 
@@ -210,36 +271,44 @@
   function renderExecCharts(data) {
     if (appState.charts.sectores) appState.charts.sectores.destroy();
     const ctxSec = document.getElementById('chart-rrhh-sectores').getContext('2d');
+    const hideSalary = appState.user?.rol === 'SUPERVISOR';
+    const datasets = [];
+    if (!hideSalary) {
+      datasets.push({
+        label: 'Neto a Pagar (Miles $)',
+        data: data.por_sector.map(s => Math.round((s.neto_a_pagar || 0) / 1000)),
+        backgroundColor: '#1b365d',
+        borderRadius: 2,
+        yAxisID: 'y'
+      });
+    }
+    datasets.push({
+      label: 'Horas Extra',
+      data: data.por_sector.map(s => s.horas_extra),
+      backgroundColor: '#64748b',
+      borderRadius: 2,
+      yAxisID: hideSalary ? 'y' : 'y1'
+    });
     appState.charts.sectores = new Chart(ctxSec, {
       type: 'bar',
       data: {
         labels: data.por_sector.map(s => s.sector),
-        datasets: [
-          {
-            label: 'Neto a Pagar (Miles $)',
-            data: data.por_sector.map(s => Math.round(s.neto_a_pagar / 1000)),
-            backgroundColor: '#1b365d',
-            borderRadius: 2,
-            yAxisID: 'y'
-          },
-          {
-            label: 'Horas Extra',
-            data: data.por_sector.map(s => s.horas_extra),
-            backgroundColor: '#64748b',
-            borderRadius: 2,
-            yAxisID: 'y1'
-          }
-        ]
+        datasets
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: { legend: { position: 'top', labels: { font: { size: 11 }, boxWidth: 12 } } },
-        scales: {
-          x: { grid: { display: false }, ticks: { font: { size: 10.5 } } },
-          y: { beginAtZero: true, title: { display: true, text: 'Miles ARS', font: { size: 10 } }, grid: { color: '#e2e8f0' } },
-          y1: { beginAtZero: true, position: 'right', title: { display: true, text: 'Horas Extra', font: { size: 10 } }, grid: { drawOnChartArea: false } }
-        }
+        scales: hideSalary
+          ? {
+              x: { grid: { display: false }, ticks: { font: { size: 10.5 } } },
+              y: { beginAtZero: true, title: { display: true, text: 'Horas Extra', font: { size: 10 } }, grid: { color: '#e2e8f0' } }
+            }
+          : {
+              x: { grid: { display: false }, ticks: { font: { size: 10.5 } } },
+              y: { beginAtZero: true, title: { display: true, text: 'Miles ARS', font: { size: 10 } }, grid: { color: '#e2e8f0' } },
+              y1: { beginAtZero: true, position: 'right', title: { display: true, text: 'Horas Extra', font: { size: 10 } }, grid: { drawOnChartArea: false } }
+            }
       }
     });
 
@@ -296,6 +365,7 @@
         return;
       }
 
+      const isSupervisor = appState.user?.rol === 'SUPERVISOR';
       tbody.innerHTML = rows.map(e => `
         <tr>
           <td class="mono"><strong>${esc(e.legajo)}</strong></td>
@@ -305,12 +375,12 @@
           <td>${esc(e.turno_habitual)}</td>
           <td class="num">
             <span class="badge badge-neutral">${esc(e.modalidad_pago)}</span>
-            <div><strong>${e.modalidad_pago === 'MENSUAL' ? fmtMoney(e.sueldo_basico) + '/mes' : fmtMoney(e.valor_hora) + '/hs'}</strong></div>
+            <div><strong>${isSupervisor ? 'Restringido' : (e.modalidad_pago === 'MENSUAL' ? fmtMoney(e.sueldo_basico) + '/mes' : fmtMoney(e.valor_hora) + '/hs')}</strong></div>
           </td>
           <td>${estadoBadge(e.estado_actual)}</td>
           <td class="num">
             <button class="btn btn-outline btn-xs" data-ficha-emp="${e.id}">Ficha</button>
-            <button class="btn btn-secondary btn-xs" data-edit-emp="${e.id}">Editar</button>
+            ${isSupervisor ? '' : `<button class="btn btn-secondary btn-xs" data-edit-emp="${e.id}">Editar</button>`}
           </td>
         </tr>
       `).join('');
@@ -1032,9 +1102,249 @@
     });
   }
 
+  /* ==================== 7. SEGURIDAD, USUARIOS Y AUDITORÍA ==================== */
+  async function loadSeguridad() {
+    if (appState.user?.rol !== 'ADMIN') return;
+    try {
+      const [users, audit] = await Promise.all([
+        api('/api/auth/users'),
+        api('/api/auth/audit?limit=80')
+      ]);
+
+      const uBody = document.getElementById('seg-users-body');
+      uBody.innerHTML = users.map(u => {
+        const isLocked = u.locked_until && new Date(u.locked_until).getTime() > Date.now();
+        const estadoHtml = !u.activo
+          ? '<span class="badge badge-neutral">Inactivo</span>'
+          : isLocked
+          ? '<span class="badge badge-danger">Bloqueado</span>'
+          : '<span class="badge badge-success">Activo</span>';
+        const rolBadge = u.rol === 'ADMIN' ? 'badge-slate' : u.rol === 'RRHH' ? 'badge-blue' : 'badge-neutral';
+        return `
+          <tr>
+            <td class="mono"><strong>${esc(u.username)}</strong></td>
+            <td>${esc(u.nombre_completo)}</td>
+            <td><span class="badge ${rolBadge}">${esc(u.rol)}</span></td>
+            <td>${estadoHtml}</td>
+            <td class="num mono">${u.failed_attempts || 0}</td>
+            <td class="mono">${esc(u.last_login_at || '—')}</td>
+            <td class="num">
+              ${isLocked ? `<button class="btn btn-outline btn-xs" data-unlock-user="${u.id}">Desbloquear</button>` : ''}
+              <button class="btn btn-secondary btn-xs" data-reset-user="${u.id}" data-uname="${esc(u.username)}">Reset Clave</button>
+              ${u.id !== appState.user.id ? `<button class="btn btn-outline btn-xs" data-toggle-user="${u.id}" data-active="${u.activo}">${u.activo ? 'Desactivar' : 'Activar'}</button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      uBody.querySelectorAll('[data-unlock-user]').forEach(b => {
+        b.addEventListener('click', async () => {
+          try {
+            await api(`/api/auth/users/${b.dataset.unlockUser}`, {
+              method: 'PUT',
+              body: JSON.stringify({ unlock: true })
+            });
+            notify('Cuenta desbloqueada.');
+            loadSeguridad();
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+      });
+
+      uBody.querySelectorAll('[data-toggle-user]').forEach(b => {
+        b.addEventListener('click', async () => {
+          try {
+            const nextActivo = Number(b.dataset.active) ? false : true;
+            await api(`/api/auth/users/${b.dataset.toggleUser}`, {
+              method: 'PUT',
+              body: JSON.stringify({ activo: nextActivo })
+            });
+            notify(nextActivo ? 'Usuario activado.' : 'Usuario desactivado y sesiones revocadas.');
+            loadSeguridad();
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+      });
+
+      uBody.querySelectorAll('[data-reset-user]').forEach(b => {
+        b.addEventListener('click', () => openResetPasswordModal(Number(b.dataset.resetUser), b.dataset.uname));
+      });
+
+      const aBody = document.getElementById('seg-audit-body');
+      const alertActions = new Set(['LOGIN_FAIL', 'LOGIN_LOCKED', 'LOGIN_LOCKED_BLOCK', 'CSRF_BLOCKED', 'ACCESS_DENIED', 'PASSWORD_CHANGE_FAIL']);
+      const okActions = new Set(['LOGIN_OK', 'SYSTEM_INIT', 'IMPORT_COMMIT', 'USER_CREATE']);
+      aBody.innerHTML = audit.map(row => {
+        const cls = alertActions.has(row.accion) ? 'badge-danger' : okActions.has(row.accion) ? 'badge-success' : 'badge-slate';
+        return `
+          <tr>
+            <td class="mono">${esc(row.created_at)}</td>
+            <td class="mono"><strong>${esc(row.usuario)}</strong></td>
+            <td>${esc(row.rol || '—')}</td>
+            <td><span class="badge ${cls}">${esc(row.accion)}</span></td>
+            <td>${esc(row.detalle || '')}</td>
+            <td class="mono">${esc(row.ip || '')}</td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="6" class="text-muted">Sin eventos registrados.</td></tr>';
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
+  function openNewUserModal() {
+    openModal('Alta de Nuevo Usuario', `
+      <form id="user-create-form" class="form-grid-2">
+        <div class="field"><label>Usuario *</label><input name="username" required class="form-control" placeholder="ej. analista2" pattern="[a-zA-Z0-9._-]{3,32}"></div>
+        <div class="field"><label>Rol *</label>
+          <select name="rol" class="form-control">
+            <option value="RRHH">RRHH (Personal, Médico y Nómina)</option>
+            <option value="SUPERVISOR">SUPERVISOR (Planta y Asistencia)</option>
+            <option value="ADMIN">ADMIN (Control Total y Seguridad)</option>
+          </select>
+        </div>
+        <div class="field full-span"><label>Nombre Completo *</label><input name="nombre_completo" required class="form-control" placeholder="Nombre y Apellido"></div>
+        <div class="field full-span"><label>Contraseña Inicial * (mín. 8 caracteres, letra y número)</label><input type="password" name="password" required minlength="8" class="form-control"></div>
+        <div class="field full-span" style="flex-direction:row; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-outline" id="btn-cancel-modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Crear Usuario</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
+    document.getElementById('user-create-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      try {
+        await api('/api/auth/users', { method: 'POST', body: JSON.stringify(body) });
+        notify(`Usuario "${body.username}" creado correctamente.`);
+        closeModal();
+        loadSeguridad();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    });
+  }
+
+  function openResetPasswordModal(userId, username) {
+    openModal(`Resetear Contraseña — ${username}`, `
+      <form id="user-reset-form" class="form-grid-2">
+        <div class="field full-span"><label>Nueva Contraseña * (mín. 8 caracteres, letra y número)</label><input type="password" name="new_password" required minlength="8" class="form-control"></div>
+        <div class="field full-span" style="flex-direction:row; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-outline" id="btn-cancel-modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Actualizar Clave</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
+    document.getElementById('user-reset-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      try {
+        await api(`/api/auth/users/${userId}`, { method: 'PUT', body: JSON.stringify(body) });
+        notify(`Contraseña de "${username}" actualizada y sesiones revocadas.`);
+        closeModal();
+        loadSeguridad();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    });
+  }
+
+  function openChangePasswordModal() {
+    openModal('Cambiar mi Contraseña', `
+      <form id="change-pass-form" class="form-grid-2">
+        <div class="field full-span"><label>Contraseña Actual *</label><input type="password" name="current_password" required class="form-control" autocomplete="current-password"></div>
+        <div class="field full-span"><label>Nueva Contraseña * (mín. 8 caracteres, letra y número)</label><input type="password" name="new_password" required minlength="8" class="form-control" autocomplete="new-password"></div>
+        <div class="field full-span" style="flex-direction:row; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-outline" id="btn-cancel-modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Nueva Clave</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
+    document.getElementById('change-pass-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      try {
+        await api('/api/auth/change-password', { method: 'POST', body: JSON.stringify(body) });
+        notify('Contraseña actualizada correctamente.');
+        closeModal();
+      } catch (err) {
+        notify(err.message, 'error');
+      }
+    });
+  }
+
+  async function enterApp(user, csrfToken) {
+    appState.user = user;
+    appState.csrfToken = csrfToken;
+    window.AppCsrfToken = csrfToken;
+
+    document.getElementById('user-name').textContent = user.nombre_completo || user.username;
+    document.getElementById('user-role').textContent = user.rol;
+    applyRoleVisibility(user.rol);
+
+    document.getElementById('auth-screen').classList.add('hidden');
+    document.getElementById('app-shell').classList.remove('hidden');
+
+    if (!appState.initialized) {
+      appState.initialized = true;
+      window.SmartImporter.init();
+    } else {
+      window.SmartImporter.loadHistoryAndProfiles();
+    }
+
+    switchView('resumen');
+    await loadSectores();
+    await loadEmpleadosCache();
+    await loadConceptosCache();
+    await loadResumenEjecutivo();
+  }
+
   /* ==================== INICIALIZACIÓN ==================== */
   document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('global-periodo').value = appState.periodo;
+
+    document.getElementById('login-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-login-submit');
+      const errBox = document.getElementById('login-error');
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Verificando credenciales...';
+
+      const username = document.getElementById('login-username').value.trim();
+      const password = document.getElementById('login-password').value;
+
+      try {
+        const data = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username, password })
+        });
+        document.getElementById('login-password').value = '';
+        await enterApp(data.user, data.csrfToken);
+        notify(`Bienvenido, ${data.user.nombre_completo}.`);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ingresar al Sistema';
+      }
+    });
+
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      try {
+        await api('/api/auth/logout', { method: 'POST' });
+      } catch (_) {}
+      showAuthScreen('');
+    });
+
+    document.getElementById('btn-change-password').addEventListener('click', openChangePasswordModal);
+    document.getElementById('btn-new-user').addEventListener('click', openNewUserModal);
+    document.getElementById('btn-refresh-audit').addEventListener('click', loadSeguridad);
 
     document.querySelectorAll('.nav-item').forEach(btn => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
@@ -1158,10 +1468,16 @@
       }
     });
 
-    window.SmartImporter.init();
-    await loadSectores();
-    await loadEmpleadosCache();
-    await loadConceptosCache();
-    await loadResumenEjecutivo();
+    try {
+      const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+      const data = await res.json();
+      if (data.authenticated && data.user) {
+        await enterApp(data.user, data.csrfToken);
+      } else {
+        showAuthScreen('');
+      }
+    } catch (_) {
+      showAuthScreen('');
+    }
   });
 })();

@@ -1,7 +1,8 @@
 const express = require('express');
 const multer = require('multer');
 const { analyzeWorkbook } = require('../services/smartExcelEngine');
-const { insertBatch, logImportacion } = require('../db');
+const { insertBatch, logImportacion, writeAuditLog } = require('../db');
+const { uploadLimiter, validateSpreadsheetFile, getClientIp } = require('../middleware/security');
 
 const router = express.Router();
 const upload = multer({
@@ -9,11 +10,9 @@ const upload = multer({
   limits: { fileSize: 15 * 1024 * 1024 }
 });
 
-router.post('/', upload.single('archivo'), (req, res) => {
+router.post('/', uploadLimiter, upload.single('archivo'), (req, res) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No se envió ningún archivo de planilla Excel.' });
-    }
+    validateSpreadsheetFile(req.file);
 
     const analysis = analyzeWorkbook(req.file.buffer, { destino: 'PRODUCCION', fillDown: true });
 
@@ -32,6 +31,14 @@ router.post('/', upload.single('archivo'), (req, res) => {
       actualizadas: 0,
       rechazadas: analysis.summary.rechazadas,
       advertencias: analysis.summary.advertencias
+    });
+
+    writeAuditLog({
+      usuario: req.user.username,
+      rol: req.user.rol,
+      accion: 'IMPORT_COMMIT',
+      detalle: `${req.file.originalname} → PRODUCCION (+${insertados} ins / ${analysis.summary.rechazadas} rech)`,
+      ip: getClientIp(req)
     });
 
     return res.json({
